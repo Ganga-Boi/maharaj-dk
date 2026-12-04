@@ -72,16 +72,8 @@
   <h2 id="entryTitle">Ny kilometeraflæsning</h2>
   <label>Dato<input id="entryDate" type="date" min="1900-01-01" max="2199-12-31" required></label>
   <label>Kilometerstand<input id="entryKm" inputmode="numeric" autocomplete="off" placeholder="Aflæs bilens kilometertæller" required></label>
-  <label>Hvornår er bilen aflæst?<select id="phase" required>
-    <option value="">Vælg tidspunkt</option><option value="start">Før dagens første tur</option>
-    <option value="mid">Undervejs i dagens kørsel</option><option value="end">Efter dagens sidste tur</option></select></label>
-  <div id="midFields" hidden>
-    <label id="legLabel" hidden>Hvor er du på dagens tur?<select id="leg">
-      <option value="">Vælg</option><option value="both">Før udturen</option>
-      <option value="home">Kun hjemturen er tilbage</option><option value="done">Hjemturen er kørt</option>
-    </select></label>
-    <label id="extraLeftLabel" hidden>Planlagt ekstrakørsel tilbage i dag (km)<input id="extraLeft" type="number" min="0"></label>
-  </div>
+  <label>Hvor langt er du med dagens kørsel?<select id="answer" required></select></label>
+  <label id="extraLeftLabel" hidden>Planlagt ekstrakørsel tilbage (km)<input id="extraLeft" type="number" min="0" disabled></label>
   <p id="entryError" role="alert" class="error" hidden></p>
   <div class="actions"><button type="submit" class="primary">Gem aflæsning</button><button type="button" id="cancelEntry">Annuller</button></div>
 </form></dialog>
@@ -91,5 +83,5 @@
  <p id="importError" class="error" role="alert" hidden></p>
  <div class="actions"><button id="applyImport" class="primary">Sammenflet</button><button id="cancelImport">Annuller</button></div>
 </dialog>
-<script type="module" src="./app-v16.js?front=8"></script>
+<script type="module" src="./app-v16.js?front=9"></script>
 </body></html>

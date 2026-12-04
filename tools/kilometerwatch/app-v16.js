@@ -1,5 +1,5 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,isWorkDate} from './model-v16.js?front=4';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=8';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,isWorkDate,WORK_ANSWERS,FREE_ANSWERS,readingFromAnswer} from './model-v16.js?front=5';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=9';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
@@ -216,37 +216,40 @@ function okNumber(raw) {
   if (!/^\d{1,7}$/.test(value) && !/^\d{1,3}([. ]\d{3}){1,2}$/.test(value)) throw Error('Skriv hele kilometerstanden, fx 115758 eller 115.758.');
   return Number(value.replace(/[. ]/g,''));
 }
-function midFields(clear=false) {
-  const mid=$('phase').value==='mid';
-  const booked=book.state?.extra.find(t=>t.date===$('entryDate').value)?.km??0;
-  const date=$('entryDate').value;
-  const legs=mid && !!date && $('entryDate').validity.valid && isWorkDate(book.state,date);
-  $('legLabel').hidden=!legs;$('leg').required=legs;
-  $('midFields').hidden=!mid || (!legs && !booked);
-  $('extraLeftLabel').hidden=!mid || !booked;$('extraLeft').required=mid && !!booked;$('extraLeft').max=booked;
+function answerFields(rebuild=false) {
+  const date=$('entryDate').value, valid=!!date && $('entryDate').validity.valid;
+  const work=valid && isWorkDate(book.state,date);
+  const booked=book.state?.extra.find(t=>t.date===date)?.km??0;
+  const select=$('answer');
+  if(rebuild) {
+    const options=work?WORK_ANSWERS:FREE_ANSWERS;
+    select.replaceChildren(node('option','Vælg'),...options.map(([value,text])=>{const o=node('option',text);o.value=value;return o;}));
+    select.options[0].value='';
+    select.value='';
+    $('extraLeft').value='';
+  }
+  const mid=['both','home','more'].includes(select.value);
+  const extra=mid && !!booked;
+  $('extraLeftLabel').hidden=!extra;$('extraLeft').disabled=!extra;$('extraLeft').required=extra;$('extraLeft').max=booked;
   $('extraLeft').placeholder='Af '+km(booked)+' planlagt';
-  if(clear){$('leg').value='';$('extraLeft').value='';}
-  return booked;
+  return {date,work,booked};
 }
 function openEntry() {
   if (!book?.state) return;
   inform('');entryToken=book.raw;$('entryForm').reset();$('entryDate').value=$('entryDate').max=localDate();
-  message('entryError','');midFields(true);$('entryDialog').showModal();$('entryKm').focus();
+  message('entryError','');answerFields(true);$('entryDialog').showModal();$('entryKm').focus();
 }
 $('historyAdd').onclick=openEntry;
 $('cancelEntry').onclick=()=>$('entryDialog').close();
-$('phase').onchange=$('entryDate').onchange=()=>midFields(true);
+$('entryDate').onchange=()=>answerFields(true);
+$('answer').onchange=()=>answerFields();
 $('entryForm').onsubmit=async e=>{
   e.preventDefault();if(busy || !book.state)return;
   busy=true;
   try{
-    const today=localDate(),r={date:$('entryDate').value,km:okNumber($('entryKm').value),phase:$('phase').value};
-    if(r.phase==='mid'){
-      r.booked=midFields();
-      const remaining={both:COMMUTE_KM,home:COMMUTE_KM/2,done:0};
-      r.workLeft=$('legLabel').hidden?0:remaining[$('leg').value];
-      r.extraLeft=r.booked?$('extraLeft').valueAsNumber:0;
-    }
+    const today=localDate(),{date,work,booked}=answerFields();
+    const r=readingFromAnswer({date,km:okNumber($('entryKm').value),answer:$('answer').value,work,
+      booked,extraLeft:booked?$('extraLeft').valueAsNumber:0});
     const next=structuredClone(book.state);
     addReading(next,r,today);
     const prev=analyze(book.state,today).rows.filter(x=>x.date<=r.date).at(-1);

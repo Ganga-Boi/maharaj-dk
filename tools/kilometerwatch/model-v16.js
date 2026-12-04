@@ -153,3 +153,26 @@ function periodPlan(state,now,period,a,gap) {
     shortfall:Math.max(0,here.total-allowed),annualShortfall:Math.max(0,before.total+here.total+after.total-remaining),
     limitedByYear:annualCap<envelope,assumesMorning:a.age===1};
 }
+const firstTrip = ['start','Før dagens første tur'];
+const lastTrip = ['end','Efter dagens sidste tur'];
+export const WORK_ANSWERS = [
+  firstTrip,
+  ['both','Hele arbejdskørslen er tilbage'],
+  ['home','Kun hjemturen fra arbejde er tilbage'],
+  ['more','Kun privat kørsel er tilbage'],
+  lastTrip
+];
+export const FREE_ANSWERS = [
+  firstTrip,
+  ['more','Jeg kan stadig nå at køre mere'],
+  lastTrip
+];
+const workRemainders = {both:COMMUTE_KM,home:COMMUTE_KM/2,more:0};
+const freeRemainders = {more:0};
+export function readingFromAnswer({date, km, answer, work, booked = 0, extraLeft = 0}) {
+  if (answer === 'start' || answer === 'end') return {date, km, phase:answer};
+  const remainders = work ? workRemainders : freeRemainders;
+  if (!Object.hasOwn(remainders,answer)) throw Error('Vælg, hvor langt du er med dagens kørsel.');
+  const workLeft = remainders[answer];
+  return {date, km, phase: 'mid', workLeft, booked, extraLeft: booked ? extraLeft : 0};
+}
