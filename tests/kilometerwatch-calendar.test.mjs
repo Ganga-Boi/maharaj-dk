@@ -17,6 +17,16 @@ function withSundayReading() {
   return state;
 }
 
+const decemberFriday = '2026-12-04';
+
+function withDecemberReading(workLeft = 22) {
+  const state = withSundayReading();
+  addReading(state, {
+    date: decemberFriday, km: openingKm + 1948, phase: 'mid', workLeft, booked: 0, extraLeft: 0
+  }, decemberFriday);
+  return state;
+}
+
 test('Sunday, next week and the four full weeks use their respective calendar dates', () => {
   const {periods} = overview(withSundayReading(), sunday);
   assert.deepEqual(periods.map(p => [iso(p.start), iso(p.end-1)]), [
@@ -32,6 +42,34 @@ test('annual pace uses the measured 1,228 km and 20 elapsed days', () => {
   assert.equal(result.used, 1228);
   assert.equal(result.elapsed, 20);
   assert.equal(Math.round(result.pace), 22426);
+});
+
+test('a Friday reading during the workday gives the three reviewed budgets and pace range', () => {
+  const {analysis, periods} = overview(withDecemberReading(), decemberFriday);
+  assert.deepEqual(periods.map(p => [iso(p.start), iso(p.end - 1), p.fun, p.possible, p.left]), [
+    [decemberFriday, '2026-12-06', 114, 1, 42],
+    ['2026-12-07', '2026-12-13', 147, 2, 3],
+    ['2026-12-07', '2027-01-03', 588, 8, 12]
+  ]);
+  assert.deepEqual([Math.floor(analysis.paceLow), Math.ceil(analysis.pace)], [21560, 22235]);
+  assert.equal(plan(withDecemberReading(44), decemberFriday).fun, 92);
+  assert.equal(plan(withDecemberReading(0), decemberFriday).fun, 136);
+});
+
+test('Christmas leave frees commuting kilometres only on scheduled workdays', () => {
+  const state = withDecemberReading();
+  state.off = [{from: '2026-12-23', to: '2026-12-31'}];
+  const four = plan(state, decemberFriday, 'four');
+  assert.equal(four.here.workDays, 13);
+  assert.equal(four.fun, 896);
+});
+
+test('a planned trip counts once in each budget covering its date', () => {
+  const state = withDecemberReading();
+  state.extra = [{date: '2026-12-12', km: 72}];
+  const {periods} = overview(state, decemberFriday);
+  assert.deepEqual(periods.map(p => p.here.extra), [0, 72, 72]);
+  assert.deepEqual(periods.map(p => p.fun), [114, 75, 516]);
 });
 
 test('actual Sunday spending transfers exactly once, whether read at closing or on Monday morning', () => {

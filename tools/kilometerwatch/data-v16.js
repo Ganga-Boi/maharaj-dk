@@ -1,4 +1,4 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze} from './model-v16.js?front=4';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=4';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
@@ -81,6 +81,8 @@ export function checkSettings(v) {
     check(num(v[k],min,max),'Et tal i kørselsindstillingerne er uden for intervallet.');
     out[k]=v[k];
   }
+  // Older copies can retain a configurable commute distance.
+  out.workKm=COMMUTE_KM;
   return out;
 }
 export function checkState(v) {
@@ -180,14 +182,15 @@ function legacyValues(storage,keys=LEGACY) {
 export function loadBook(storage,today) {
   const raw=storage.getItem(STORE);
   if (raw!==null) {
-    const state=checkState(JSON.parse(raw));
+    const saved=JSON.parse(raw);
+    const state=checkState(saved);
     const before=JSON.stringify(state);
     // A v15 tab can remain open while the installed app upgrades. Pick up later odometer edits.
     const legacy=readLegacy(legacyValues(storage,LIVE),today);
     state.readings=foldRows(state.readings,legacy.readings);
     state.issues.push(...legacy.issues.filter(i=>!state.issues.some(x=>x.message===i.message)));
     seed(state,today);
-    if(JSON.stringify(state)!==before) return commit(storage,raw,state);
+    if(saved.settings.workKm!==COMMUTE_KM || JSON.stringify(state)!==before) return commit(storage,raw,state);
     return {state,raw};
   }
   const original=legacyValues(storage);
