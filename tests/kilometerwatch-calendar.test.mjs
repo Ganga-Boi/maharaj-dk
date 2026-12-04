@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze, day, defaults, iso, overview, plan, weekday} from '../tools/kilometerwatch/model-v16.js';
+import {analyze, day, defaults, iso, isWorkDate, overview, plan, readingFromAnswer, weekday} from '../tools/kilometerwatch/model-v16.js';
 import {addReading} from '../tools/kilometerwatch/data-v16.js';
 
 const openingKm = 50000;
@@ -54,6 +54,39 @@ test('a Friday reading during the workday gives the three reviewed budgets and p
   assert.deepEqual([Math.floor(analysis.paceLow), Math.ceil(analysis.pace)], [21560, 22235]);
   assert.equal(plan(withDecemberReading(44), decemberFriday).fun, 92);
   assert.equal(plan(withDecemberReading(0), decemberFriday).fun, 136);
+});
+
+test('one reading answer distinguishes first and last trips from remaining commute', () => {
+  const date = decemberFriday, km = openingKm + 1948;
+  const entry = {date, km, work: true};
+  assert.deepEqual(readingFromAnswer({...entry, answer: 'start'}), {date, km, phase: 'start'});
+  assert.deepEqual(readingFromAnswer({...entry, answer: 'end'}), {date, km, phase: 'end'});
+  for (const [answer, workLeft] of [['both', 44], ['home', 22], ['more', 0]]) {
+    assert.deepEqual(readingFromAnswer({...entry, answer}), {date, km, phase: 'mid', workLeft, booked: 0, extraLeft: 0});
+  }
+  assert.throws(() => readingFromAnswer({...entry, work: false, answer: 'home'}), /dagens kørsel/);
+});
+
+test('a first-trip answer can open the new driving year on a day off', () => {
+  const state = withSundayReading(), date = '2027-11-02', km = openingKm + 22000;
+  state.off = [{from: date, to: date}];
+  const work = isWorkDate(state,date);
+  assert.equal(work,false);
+  addReading(state,readingFromAnswer({date,km,work,answer:'start'}),date);
+  assert.equal(analyze(state,date).baseline.km,km);
+  assert.equal(plan(state,date).ready,true);
+});
+
+test('remaining private driving keeps today open after the commute', () => {
+  const state = withSundayReading(), date = decemberFriday;
+  state.extra = [{date, km: 72}];
+  addReading(state,readingFromAnswer({date, km: openingKm + 1948, work: true,
+    answer: 'more', booked: 72, extraLeft: 30}),date);
+  const result = plan(state,date);
+  assert.equal(iso(result.start),date);
+  assert.equal(result.here.work,0);
+  assert.equal(result.here.extra,30);
+  assert.equal(result.fun,106);
 });
 
 test('Christmas leave frees commuting kilometres only on scheduled workdays', () => {

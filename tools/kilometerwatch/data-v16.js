@@ -1,4 +1,4 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=4';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=5';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
