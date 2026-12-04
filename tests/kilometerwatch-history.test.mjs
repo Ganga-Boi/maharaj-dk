@@ -73,6 +73,49 @@ test('the live v15 keys retain their original bytes during migration',()=>{
   assert.deepEqual(loadBook(storage,today),first);
 });
 
+test('legacy settings keep other preferences and raw data while fixing the commute at 44 km',()=>{
+  const key='kilometerwatch-v9-settings';
+  const source=JSON.stringify({workRoundtrip:50,cphRoundtrip:80,otherPrivate:63,safetyMargin:21,workDays:4});
+  const storage=storageFor({[key]:source});
+  const {state}=loadBook(storage,today);
+  assert.deepEqual(state.settings,{...defaults(),workWeek:[0,1,2,3],tripKm:80,shopping:63,margin:21});
+  assert.equal(storage.getItem(key),source);
+  assert.equal(JSON.parse(storage.getItem(ORIGINAL)).keys[key],source);
+});
+
+test('an installed copy repairs an obsolete commute setting and backs up the saved readings',()=>{
+  const latest={date:today,km:116400,phase:'end'};
+  const existing=oldState([baseline,...documented,latest]);
+  existing.settings.workKm=50;
+  const raw=JSON.stringify(existing);
+  const storage=storageFor({[STORE]:raw});
+  const repaired=loadBook(storage,today);
+  assert.equal(repaired.state.settings.workKm,44);
+  assert.equal(JSON.parse(storage.getItem(STORE)).settings.workKm,44);
+  assert.equal(storage.getItem(PREVIOUS),raw);
+  assert.deepEqual(analyze(repaired.state,today).last,latest);
+  assert.deepEqual(loadBook(storage,today),repaired);
+  assert.equal(storage.getItem(PREVIOUS),raw);
+});
+
+test('importing older or v16 plans keeps the 44 km commute and restores other settings',()=>{
+  const local=loadBook(storageFor(),today).state;
+  const oldBackup={readings:[{date:today,km:116400}],settings:{workRoundtrip:50,cphRoundtrip:81}};
+  const v16=oldState([baseline,{date:today,km:116500,phase:'end'}]);
+  v16.settings={...defaults(),workKm:70,tripKm:82};
+  v16.off=[{from:'2026-11-24',to:'2026-11-24'}];
+  const currentBackup=portable(v16);
+  for (const [source,tripKm,km,off] of [[oldBackup,81,116400,[]],[currentBackup,82,116500,v16.off]]) {
+    const raw=JSON.stringify(source);
+    const merged=mergeBook(local,parseBackup(source,today),true,today);
+    assert.equal(merged.settings.workKm,44);
+    assert.equal(merged.settings.tripKm,tripKm);
+    assert.equal(analyze(merged,today).last.km,km);
+    assert.deepEqual(merged.off,off);
+    assert.equal(JSON.stringify(source),raw);
+  }
+});
+
 test('an unrelated conflicting reading is kept and continues to require review',()=>{
   const recorded={date:today,km:115800,phase:'start',opening:true};
   const storage=storageFor({[STORE]:JSON.stringify(oldState([baseline,misplaced,recorded]))});

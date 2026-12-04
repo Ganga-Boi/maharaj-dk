@@ -1,5 +1,5 @@
 import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,isWorkDate} from './model-v16.js?front=4';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=7';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=8';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
