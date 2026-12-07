@@ -1,6 +1,6 @@
 // Install a complete application shell before switching the installed PWA to it.
-const CACHE='kilometerwatch-v16-calendar-maharaj-9';
-const ASSETS=['./drive','./manifest.webmanifest','./style-v16.css?front=6','./model-v16.js?front=5','./data-v16.js?front=9','./app-v16.js?front=9','./icon-192.png','./icon-512.png'];
+const CACHE='kilometerwatch-v16-calendar-maharaj-10';
+const ASSETS=['./drive','./manifest.webmanifest','./style-v16.css?front=6','./model-v16.js?front=6','./data-v16.js?front=10','./app-v16.js?front=10','./icon-192.png','./icon-512.png'];
 const urls=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).href));
 const home=new URL('./drive',self.registration.scope).href;
 const launchPaths=new Set(['./','./drive','./start'].map(path=>new URL(path,self.registration.scope).pathname));
@@ -14,15 +14,20 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await self.clients.claim();
 })()));
 async function openApp() {
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),3000);
   let response;
-  try {
-    response=await fetch(home,{cache:'no-cache',signal:controller.signal});
-    if(response.ok && response.headers.get('content-type')?.includes('text/html'))return response;
-  } catch {
-    // A slow or unavailable connection can still open the fully installed release.
-  } finally {clearTimeout(timeout);}
+  if(self.navigator?.onLine!==false) {
+    const controller=new AbortController();
+    let timeout;
+    const deadline=new Promise(resolve=>{
+      timeout=setTimeout(()=>{resolve(undefined);controller.abort();},3000);
+    });
+    try {
+      response=await Promise.race([fetch(home,{cache:'no-cache',signal:controller.signal}),deadline]);
+      if(response?.ok && response.headers.get('content-type')?.includes('text/html'))return response;
+    } catch {
+      // The installed copy can open even when the network does not respond.
+    } finally {clearTimeout(timeout);}
+  }
   return await caches.match(home,{cacheName:CACHE}) || response || Response.error();
 }
 self.addEventListener('fetch',event=>{

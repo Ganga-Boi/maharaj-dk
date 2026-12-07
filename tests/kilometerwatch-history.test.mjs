@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze, defaults, overview} from '../tools/kilometerwatch/model-v16.js';
+import {analyze, defaults, overview, readingForOdometer} from '../tools/kilometerwatch/model-v16.js';
 import {STORE, PREVIOUS, ORIGINAL, addReading, loadBook, mergeBook, parseBackup, portable} from '../tools/kilometerwatch/data-v16.js';
 
 const today='2026-11-22';
@@ -114,6 +114,16 @@ test('importing older or v16 plans keeps the 44 km commute and restores other se
     assert.deepEqual(merged.off,off);
     assert.equal(JSON.stringify(source),raw);
   }
+});
+
+test('an automatic reading keeps its date and estimate when restored from a backup',()=>{
+  const date='2026-12-04';
+  const state=loadBook(storageFor(),date).state;
+  addReading(state,readingForOdometer(state,date,116600,new Date(2026,11,4,7,25)),date);
+  const {state:restored}=parseBackup(portable(state),date);
+  assert.deepEqual(analyze(restored,date).last,analyze(state,date).last);
+  assert.equal(analyze(restored,date).last.minuteOfDay,445);
+  assert.equal(overview(restored,date).analysis.pace,overview(state,date).analysis.pace);
 });
 
 test('an unrelated conflicting reading is kept and continues to require review',()=>{
