@@ -83,6 +83,21 @@ export function analyze(state, today) {
 export function isWorkDate(state,date) {
   return state.settings.workWeek.includes(weekday(day(date))) && !state.off.some(r=>r.from<=date && date<=r.to);
 }
+function estimatedCommute(scheduled,minuteOfDay) {
+  if (!scheduled) return 0;
+  if (minuteOfDay===null || minuteOfDay<7*60) return COMMUTE_KM;
+  return minuteOfDay<16*60 ? COMMUTE_KM/2 : 0;
+}
+export function readingForOdometer(state,date,km,now=new Date()) {
+  const recorded=state.readings.find(r=>r.date===date && r.km===km);
+  if (recorded && recorded.phase!=='unknown') return {...recorded};
+  const minuteOfDay=date===localDate(now) ? now.getHours()*60+now.getMinutes() : null;
+  const workLeft=estimatedCommute(isWorkDate(state,date),minuteOfDay);
+  const booked=state.extra.find(t=>t.date===date)?.km??0;
+  const previous=state.readings.findLast(r=>r.date===date && r.km<=km && !state.excluded.includes(keyOf(r)));
+  const covered=previous?.phase==='mid' ? previous.booked-previous.extraLeft : 0;
+  return {date,km,phase:'mid',workLeft,booked,extraLeft:Math.max(0,booked-covered),minuteOfDay};
+}
 function costs(state, start, end, partial) {
   const days=Math.max(0,end-start), workWeek=new Set(state.settings.workWeek);
   const off=state.off.map(r=>[day(r.from),day(r.to)]);
@@ -92,8 +107,7 @@ function costs(state, start, end, partial) {
     const scheduled=workWeek.has(weekday(d)) && !off.some(([a,b])=>d>=a && d<=b);
     let commute=scheduled?COMMUTE_KM:0, booked=trips.get(d)??0;
     if (partial && iso(d)===partial.date) {
-      // An explicit remainder in an older reading applies only to that one date.
-      commute=partial.workLeft;
+      commute=partial.minuteOfDay===undefined ? partial.workLeft : estimatedCommute(scheduled,partial.minuteOfDay);
       // A plan is the total for the entire date, including the portion already on the odometer.
       booked=Math.max(0,booked-(partial.booked-partial.extraLeft));
     }
@@ -152,27 +166,4 @@ function periodPlan(state,now,period,a,gap) {
   return {...base,ready:true,here,before,after,bridge,envelope,annualCap,allowed,fun,possible,left,usual,
     shortfall:Math.max(0,here.total-allowed),annualShortfall:Math.max(0,before.total+here.total+after.total-remaining),
     limitedByYear:annualCap<envelope,assumesMorning:a.age===1};
-}
-const firstTrip = ['start','Før dagens første tur'];
-const lastTrip = ['end','Efter dagens sidste tur'];
-export const WORK_ANSWERS = [
-  firstTrip,
-  ['both','Hele arbejdskørslen er tilbage'],
-  ['home','Kun hjemturen fra arbejde er tilbage'],
-  ['more','Kun privat kørsel er tilbage'],
-  lastTrip
-];
-export const FREE_ANSWERS = [
-  firstTrip,
-  ['more','Jeg kan stadig nå at køre mere'],
-  lastTrip
-];
-const workRemainders = {both:COMMUTE_KM,home:COMMUTE_KM/2,more:0};
-const freeRemainders = {more:0};
-export function readingFromAnswer({date, km, answer, work, booked = 0, extraLeft = 0}) {
-  if (answer === 'start' || answer === 'end') return {date, km, phase:answer};
-  const remainders = work ? workRemainders : freeRemainders;
-  if (!Object.hasOwn(remainders,answer)) throw Error('Vælg, hvor langt du er med dagens kørsel.');
-  const workLeft = remainders[answer];
-  return {date, km, phase: 'mid', workLeft, booked, extraLeft: booked ? extraLeft : 0};
 }

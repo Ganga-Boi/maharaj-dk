@@ -1,4 +1,4 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=5';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=6';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
@@ -42,6 +42,10 @@ function reading(v,legacy=false) {
   if (phase==='mid') {
     check(num(v.workLeft,0,1000) && num(v.booked,0,10000) && num(v.extraLeft,0,v.booked),'Ugyldig restkørsel.');
     Object.assign(r,{workLeft:v.workLeft,booked:v.booked,extraLeft:v.extraLeft});
+    if (owns(v,'minuteOfDay')) {
+      check(v.minuteOfDay===null || num(v.minuteOfDay,0,1439),'Ugyldigt tidspunkt for aflæsning.');
+      r.minuteOfDay=v.minuteOfDay;
+    }
   }
   const label=legacy?(v.type??v.label):v.label;
   if (typeof label==='string' && label.trim()) r.label=label.slice(0,120);

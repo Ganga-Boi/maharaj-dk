@@ -70,12 +70,11 @@
 </main>
 <dialog id="entryDialog" aria-labelledby="entryTitle"><form id="entryForm">
   <h2 id="entryTitle">Ny kilometeraflæsning</h2>
-  <label>Dato<input id="entryDate" type="date" min="1900-01-01" max="2199-12-31" required></label>
+  <p id="entryNote" class="hint" hidden></p>
+  <label id="entryDateLabel" hidden>Dato<input id="entryDate" type="date" min="1900-01-01" max="2199-12-31" disabled></label>
   <label>Kilometerstand<input id="entryKm" inputmode="numeric" autocomplete="off" placeholder="Aflæs bilens kilometertæller" required></label>
-  <label>Hvor langt er du med dagens kørsel?<select id="answer" required></select></label>
-  <label id="extraLeftLabel" hidden>Planlagt ekstrakørsel tilbage (km)<input id="extraLeft" type="number" min="0" disabled></label>
   <p id="entryError" role="alert" class="error" hidden></p>
-  <div class="actions"><button type="submit" class="primary">Gem aflæsning</button><button type="button" id="cancelEntry">Annuller</button></div>
+  <div class="actions"><button type="submit" class="primary">Gem</button><button type="button" id="cancelEntry">Annuller</button></div>
 </form></dialog>
 <dialog id="importDialog" aria-labelledby="importTitle"><h2 id="importTitle">Gennemse kopien</h2>
  <p id="importStats"></p><p id="importLast" class="hint"></p><p id="importFlags" class="hint"></p>
@@ -83,5 +82,5 @@
  <p id="importError" class="error" role="alert" hidden></p>
  <div class="actions"><button id="applyImport" class="primary">Sammenflet</button><button id="cancelImport">Annuller</button></div>
 </dialog>
-<script type="module" src="./app-v16.js?front=9"></script>
+<script type="module" src="./app-v16.js?front=10"></script>
 </body></html>

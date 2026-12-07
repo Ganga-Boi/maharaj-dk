@@ -1,11 +1,11 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,isWorkDate,WORK_ANSWERS,FREE_ANSWERS,readingFromAnswer} from './model-v16.js?front=5';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=9';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=6';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=10';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
 const fields=['tripKm','usualTrips','shopping','margin'];
 const km=n=>fmt(n)+' km';
-let book, fatal='', pending=null, entryToken=null;
+let book, fatal='', pending=null, entryToken=null, entryMode='today';
 let shownHistory=35, shownRecovery=25, renderedDate='', settingsDirty=false, busy=false;
 function write(id,value){$(id).textContent=value;}
 function node(tag,content,cls) {const n=document.createElement(tag);n.textContent=content;if(cls)n.className=cls;return n;}
@@ -150,7 +150,8 @@ function renderHistory(p) {
   const list=$('historyRows');list.replaceChildren();const excluded=new Set(s.excluded);
   for (const r of s.readings.slice().reverse().slice(0,shownHistory)) {
     const omitted=excluded.has(keyOf(r)), fixed=r.date===FIRST && r.km===START_KM;
-    row(list,km(r.km),dateText(r.date,true)+' · '+(omitted?'Udeladt':phaseNames[r.phase])+(r.label?' · '+r.label:''),
+    const detail=omitted?'Udeladt':r.minuteOfDay===undefined?phaseNames[r.phase]:'';
+    row(list,km(r.km),[dateText(r.date,true),detail,r.label].filter(Boolean).join(' · '),
       fixed || isCorrectedReading(r)?null:button(omitted?'Medtag igen':'Udelad',()=>toggleRow(r,omitted)));
   }
   if(s.readings.length>shownHistory)list.append(button('Vis flere aflæsninger',()=>{shownHistory+=35;render();}));
@@ -199,9 +200,10 @@ function render() {
   }
   const s=book.state, view=overview(s,renderedDate), a=view.analysis;
   a.stateIssue=s.issues.some(i=>i.block && !i.seen);
-  const review=a.conflicts.length || a.stateIssue || a.age<0 || (!a.baseline && renderedDate>=FIRST);
-  write('newReading',review?'Afklar aflæsninger':'Opdatér kilometerstand');
-  $('newReading').onclick=review?()=>{location.hash='history';}:openEntry;
+  const review=a.conflicts.length || a.stateIssue || a.age<0;
+  const needsOpening=!a.baseline && renderedDate>=FIRST;
+  write('newReading',review?'Afklar aflæsninger':needsOpening?'Indtast årets startstand':'Opdatér kilometerstand');
+  $('newReading').onclick=review?()=>{location.hash='history';}:()=>openEntry(needsOpening?'opening':'today');
   renderHome(view);
   if (!$('history').hidden) {
     renderHistory(a);
@@ -216,40 +218,27 @@ function okNumber(raw) {
   if (!/^\d{1,7}$/.test(value) && !/^\d{1,3}([. ]\d{3}){1,2}$/.test(value)) throw Error('Skriv hele kilometerstanden, fx 115758 eller 115.758.');
   return Number(value.replace(/[. ]/g,''));
 }
-function answerFields(rebuild=false) {
-  const date=$('entryDate').value, valid=!!date && $('entryDate').validity.valid;
-  const work=valid && isWorkDate(book.state,date);
-  const booked=book.state?.extra.find(t=>t.date===date)?.km??0;
-  const select=$('answer');
-  if(rebuild) {
-    const options=work?WORK_ANSWERS:FREE_ANSWERS;
-    select.replaceChildren(node('option','Vælg'),...options.map(([value,text])=>{const o=node('option',text);o.value=value;return o;}));
-    select.options[0].value='';
-    select.value='';
-    $('extraLeft').value='';
-  }
-  const mid=['both','home','more'].includes(select.value);
-  const extra=mid && !!booked;
-  $('extraLeftLabel').hidden=!extra;$('extraLeft').disabled=!extra;$('extraLeft').required=extra;$('extraLeft').max=booked;
-  $('extraLeft').placeholder='Af '+km(booked)+' planlagt';
-  return {date,work,booked};
-}
-function openEntry() {
+function openEntry(mode='today') {
   if (!book?.state) return;
-  inform('');entryToken=book.raw;$('entryForm').reset();$('entryDate').value=$('entryDate').max=localDate();
-  message('entryError','');answerFields(true);$('entryDialog').showModal();$('entryKm').focus();
+  inform('');entryToken=book.raw;entryMode=mode;$('entryForm').reset();
+  const today=localDate(),opening=mode==='opening',historical=mode==='history';
+  const date=$('entryDate');
+  date.max=today;date.value=opening?iso(yearAt(today).start):today;
+  date.disabled=!historical;date.required=historical;$('entryDateLabel').hidden=!historical;
+  write('entryTitle',opening?'Kørselsårets startstand':'Ny kilometerstand');
+  message('entryNote',opening?'Indtast den målte kilometerstand ved årets start '+dateText(date.value,true)+'.':'');
+  message('entryError','');$('entryDialog').showModal();$('entryKm').focus();
 }
-$('historyAdd').onclick=openEntry;
+$('historyAdd').onclick=()=>openEntry('history');
 $('cancelEntry').onclick=()=>$('entryDialog').close();
-$('entryDate').onchange=()=>answerFields(true);
-$('answer').onchange=()=>answerFields();
 $('entryForm').onsubmit=async e=>{
   e.preventDefault();if(busy || !book.state)return;
   busy=true;
   try{
-    const today=localDate(),{date,work,booked}=answerFields();
-    const r=readingFromAnswer({date,km:okNumber($('entryKm').value),answer:$('answer').value,work,
-      booked,extraLeft:booked?$('extraLeft').valueAsNumber:0});
+    const now=new Date(),today=localDate(now);
+    const date=entryMode==='today'?today:$('entryDate').value;
+    const odometer=okNumber($('entryKm').value);
+    const r=entryMode==='opening'?{date,km:odometer,phase:'start'}:readingForOdometer(book.state,date,odometer,now);
     const next=structuredClone(book.state);
     addReading(next,r,today);
     const prev=analyze(book.state,today).rows.filter(x=>x.date<=r.date).at(-1);

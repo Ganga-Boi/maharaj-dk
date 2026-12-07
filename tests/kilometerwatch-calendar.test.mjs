@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze, day, defaults, iso, isWorkDate, overview, plan, readingFromAnswer, weekday} from '../tools/kilometerwatch/model-v16.js';
+import {analyze, day, defaults, iso, overview, plan, readingForOdometer, weekday} from '../tools/kilometerwatch/model-v16.js';
 import {addReading} from '../tools/kilometerwatch/data-v16.js';
 
 const openingKm = 50000;
@@ -56,32 +56,45 @@ test('a Friday reading during the workday gives the three reviewed budgets and p
   assert.equal(plan(withDecemberReading(0), decemberFriday).fun, 136);
 });
 
-test('one reading answer distinguishes first and last trips from remaining commute', () => {
-  const date = decemberFriday, km = openingKm + 1948;
-  const entry = {date, km, work: true};
-  assert.deepEqual(readingFromAnswer({...entry, answer: 'start'}), {date, km, phase: 'start'});
-  assert.deepEqual(readingFromAnswer({...entry, answer: 'end'}), {date, km, phase: 'end'});
-  for (const [answer, workLeft] of [['both', 44], ['home', 22], ['more', 0]]) {
-    assert.deepEqual(readingFromAnswer({...entry, answer}), {date, km, phase: 'mid', workLeft, booked: 0, extraLeft: 0});
+test('one odometer value calculates the same forecasts with the normal commute estimated from time', () => {
+  for (const [hours, minutes, workLeft, currentBudget] of [[6,46,44,92],[7,25,22,114],[16,5,0,136]]) {
+    const state=withSundayReading();
+    const now=new Date(2026,11,4,hours,minutes);
+    const reading=readingForOdometer(state,decemberFriday,openingKm+1948,now);
+    assert.equal(reading.workLeft,workLeft);
+    assert.equal(reading.phase,'mid');
+    addReading(state,reading,decemberFriday);
+    const {analysis,periods}=overview(state,decemberFriday);
+    assert.deepEqual(periods.map(p=>p.fun),[currentBudget,147,588]);
+    assert.deepEqual([Math.floor(analysis.paceLow),Math.ceil(analysis.pace)],[21560,22235]);
   }
-  assert.throws(() => readingFromAnswer({...entry, work: false, answer: 'home'}), /dagens kørsel/);
+});
+
+test('auto readings respect days off and use the recorded date for historical entries', () => {
+  const state=withSundayReading(), thursday='2026-12-03';
+  const now=new Date(2026,11,4,7,25);
+  assert.equal(readingForOdometer(state,thursday,openingKm+1900,now).minuteOfDay,null);
+  assert.equal(readingForOdometer(state,thursday,openingKm+1900,now).workLeft,44);
+  assert.equal(readingForOdometer(state,'2026-12-05',openingKm+1948,new Date(2026,11,5,6)).workLeft,0);
+  addReading(state,readingForOdometer(state,decemberFriday,openingKm+1948,now),decemberFriday);
+  state.off=[{from:decemberFriday,to:decemberFriday}];
+  assert.equal(plan(state,decemberFriday).fun,136);
 });
 
 test('a first-trip answer can open the new driving year on a day off', () => {
   const state = withSundayReading(), date = '2027-11-02', km = openingKm + 22000;
   state.off = [{from: date, to: date}];
-  const work = isWorkDate(state,date);
-  assert.equal(work,false);
-  addReading(state,readingFromAnswer({date,km,work,answer:'start'}),date);
+  addReading(state,{date,km,phase:'start'},date);
   assert.equal(analyze(state,date).baseline.km,km);
   assert.equal(plan(state,date).ready,true);
+  assert.deepEqual(readingForOdometer(state,date,km,new Date(2027,10,2,12)),analyze(state,date).last);
 });
 
 test('remaining private driving keeps today open after the commute', () => {
   const state = withSundayReading(), date = decemberFriday;
   state.extra = [{date, km: 72}];
-  addReading(state,readingFromAnswer({date, km: openingKm + 1948, work: true,
-    answer: 'more', booked: 72, extraLeft: 30}),date);
+  addReading(state,{date,km:openingKm+1947,phase:'mid',workLeft:0,booked:72,extraLeft:30},date);
+  addReading(state,readingForOdometer(state,date,openingKm+1948,new Date(2026,11,4,16,5)),date);
   const result = plan(state,date);
   assert.equal(iso(result.start),date);
   assert.equal(result.here.work,0);

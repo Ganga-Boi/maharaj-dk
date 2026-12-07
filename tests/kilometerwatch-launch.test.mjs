@@ -9,15 +9,15 @@ const routing=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url
 const manifest=JSON.parse(await readFile(new URL('../tools/kilometerwatch/manifest.webmanifest',import.meta.url),'utf8'));
 const html=body=>new Response(body,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 
-function navigate(url,network,cached) {
+function navigate(url,network,cached,{online=true,schedule=setTimeout}={}) {
   const handlers={};
-  const self={registration:{scope},location:new URL(scope),addEventListener:(type,handler)=>{handlers[type]=handler;}};
+  const self={registration:{scope},location:new URL(scope),navigator:{onLine:online},addEventListener:(type,handler)=>{handlers[type]=handler;}};
   const caches={match:async(key,options)=>{
     assert.equal(key,scope+'drive');
     assert.ok(options.cacheName.startsWith('kilometerwatch-'));
     return cached;
   }};
-  runInNewContext(worker,{self,URL,AbortController,Response,setTimeout,clearTimeout,fetch:network,caches});
+  runInNewContext(worker,{self,URL,AbortController,Response,setTimeout:schedule,clearTimeout,fetch:network,caches});
   let result;
   handlers.fetch({request:{method:'GET',mode:'navigate',url},respondWith:response=>{result=response;}});
   return result;
@@ -53,6 +53,20 @@ test('an offline, unavailable or non-HTML app response falls back to the install
     const response=await navigate(scope+'start',network,html('installed'));
     assert.equal(await response.text(),'installed');
   }
+});
+
+test('a known offline launch goes directly to the installed app',async()=>{
+  let fetched=false;
+  const network=()=>{fetched=true;throw Error('offline');};
+  const response=await navigate(scope+'start',network,html('installed'),{online:false});
+  assert.equal(fetched,false);
+  assert.equal(await response.text(),'installed');
+});
+
+test('a network request that never settles cannot stall opening the installed app',async()=>{
+  const network=()=>new Promise(()=>{});
+  const response=await navigate(scope+'drive',network,html('installed'),{schedule:callback=>setTimeout(callback,0)});
+  assert.equal(await response.text(),'installed');
 });
 
 test('unrelated website routes do not get the app dashboard',()=>{
