@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style-v16.css?front=6">
+<link rel="stylesheet" href="./style-v16.css?front=11">
 <title>Renault Zoe · KilometerWatch</title>
 </head>
 <body><main class="wrap">
@@ -25,8 +25,14 @@
   <p id="basis" class="basis"></p>
   <div id="budgets" aria-label="Kilometer til fornøjelse"></div>
   <div class="car-data">
-    <div class="fact"><div><button id="readingLabel" class="inline-action" type="button" aria-controls="history" title="Se kilometerhistorik">Seneste aflæsning</button><small id="lastDate"></small></div><strong id="lastKm">—</strong></div>
-    <div class="fact"><span>Årsmål · 22.000 km</span><div class="status-value"><strong id="yearStatus">—</strong><small id="yearQualifier" hidden></small></div></div>
+    <div class="fact odometer-fact"><div><button id="readingLabel" class="inline-action" type="button" aria-controls="history" title="Se kilometerhistorik">Seneste aflæsning</button><small id="lastDate"></small></div><strong id="lastKm">—</strong></div>
+    <div class="fact">
+      <div>
+        <div id="yearGauge" class="year-gauge" role="img" hidden><span class="year-needle"></span></div>
+        <span>Årsmål · 22.000 km</span>
+      </div>
+      <div class="status-value"><strong id="yearStatus">—</strong><small id="yearQualifier" hidden></small></div>
+    </div>
     <button id="newReading" class="primary wide">Opdatér kilometerstand</button>
   </div>
 </section>
@@ -72,7 +78,7 @@
   <h2 id="entryTitle">Ny kilometeraflæsning</h2>
   <p id="entryNote" class="hint" hidden></p>
   <label id="entryDateLabel" hidden>Dato<input id="entryDate" type="date" min="1900-01-01" max="2199-12-31" disabled></label>
-  <label>Kilometerstand<input id="entryKm" inputmode="numeric" autocomplete="off" placeholder="Aflæs bilens kilometertæller" required></label>
+  <label>Kilometerstand<input id="entryKm" inputmode="numeric" autocomplete="off" required></label>
   <p id="entryError" role="alert" class="error" hidden></p>
   <div class="actions"><button type="submit" class="primary">Gem</button><button type="button" id="cancelEntry">Annuller</button></div>
 </form></dialog>
@@ -82,5 +88,5 @@
  <p id="importError" class="error" role="alert" hidden></p>
  <div class="actions"><button id="applyImport" class="primary">Sammenflet</button><button id="cancelImport">Annuller</button></div>
 </dialog>
-<script type="module" src="./app-v16.js?front=10"></script>
+<script type="module" src="./app-v16.js?front=11"></script>
 </body></html>

@@ -37,6 +37,13 @@ function yearStatus(p) {
   if (p.pace>GOAL) return ['Tempo omkring målet','warn',qualifier];
   return ['Tempo inden for mål','good',qualifier];
 }
+function showYearStatus(text,zone='') {
+  write('yearStatus',text);$('yearStatus').className=zone;
+  const gauge=$('yearGauge');
+  gauge.dataset.zone=zone;
+  gauge.setAttribute('aria-label',({good:'Grøn zone',warn:'Gul zone',bad:'Rød zone'})[zone]??'');
+  gauge.hidden=!zone;
+}
 function recommendation(p) {
   if (p.annualShortfall) return 'Årets planlagte kørsel overstiger budgettet.';
   if (p.shortfall) return 'Periodens reserver overstiger budgettet med '+km(p.shortfall)+'.';
@@ -96,7 +103,7 @@ function renderHome(view) {
   write('lastKm',p.last?km(p.last.km):'—');
   write('lastDate',p.last?dateText(p.last.date,true):'');
   const status=yearStatus(p);
-  write('yearStatus',status[0]);$('yearStatus').className=status[1];
+  showYearStatus(status[0],status[1]);
   let pace='';
   if(status[2]){
     const value=p.elapsedHi===p.elapsed?fmt(Math.round(p.pace)):fmt(Math.floor(p.paceLow))+'–'+fmt(Math.ceil(p.pace));
@@ -193,7 +200,7 @@ function render() {
     $('basis').classList.add('warn');
     $('budgets').replaceChildren(...Object.keys(periodNames).map(period=>periodCard({period},true)));
     write('lastKm','—');write('lastDate','');write('readingLabel','Seneste aflæsning');
-    write('yearStatus','Afventer historik');message('yearQualifier','');
+    showYearStatus('Afventer historik');message('yearQualifier','');
     $('flags').replaceChildren();flag('Historikken er utilgængelig',fatal);
     $('historyRows').replaceChildren();$('recoveryBox').hidden=true;write('historyCount','');write('yearBalance','');
     return;
