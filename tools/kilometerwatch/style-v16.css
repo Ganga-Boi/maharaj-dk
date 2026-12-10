@@ -36,6 +36,27 @@ h2 {font-size:18px;line-height:1.25;letter-spacing:-.025em} h3 {font-size:15px;m
 .fact {padding:7px 2px;border-bottom:1px solid var(--line)}
 .fact span,.fact small {display:block}.fact span,.fact strong {font-size:14px}.fact small {font-size:12px}
 .fact strong,.status-value {text-align:right;font-variant-numeric:tabular-nums}
+.odometer-fact {flex-wrap:wrap;row-gap:2px}
+#lastKm {margin-inline-start:auto;white-space:nowrap;font-size:clamp(23px,6.6vw,32px);line-height:1.08;letter-spacing:-.04em}
+.year-gauge {
+  --dial-size:90px; --dial-radius:calc(var(--dial-size) / 2);
+  display:block;position:relative;overflow:hidden;width:var(--dial-size);height:calc(var(--dial-radius) + 4px);margin-bottom:3px;
+}
+.year-gauge::before {
+  content:"";position:absolute;inset:0 0 auto;height:var(--dial-size);border-radius:50%;
+  background:conic-gradient(from -90deg,var(--accent) 0deg 57deg,transparent 57deg 62deg,var(--amber) 62deg 118deg,transparent 118deg 123deg,var(--red) 123deg 180deg,transparent 180deg);
+  mask-image:radial-gradient(circle closest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));
+}
+.year-gauge::after {
+  content:"";position:absolute;left:calc(50% - 3px);top:calc(var(--dial-radius) - 3px);width:6px;height:6px;border-radius:50%;background:var(--text);
+}
+.year-needle {
+  position:absolute;left:calc(50% - 3px);top:calc(var(--dial-radius) - 1.5px);width:calc(var(--dial-radius) - 7px);height:3px;
+  border-radius:999px;background:var(--text);transform-origin:3px center;transform:rotate(var(--needle-angle));
+}
+.year-gauge[data-zone="good"] {--needle-angle:-150deg}
+.year-gauge[data-zone="warn"] {--needle-angle:-90deg}
+.year-gauge[data-zone="bad"] {--needle-angle:-30deg}
 button,input,select {font:inherit}
 button {min-height:44px;border:1px solid #4b6c70;border-radius:10px;padding:9px 13px;color:var(--text);background:#1c3a43;font-weight:660;cursor:pointer;line-height:1.25}
 button:disabled {opacity:.5;cursor:default}.primary {background:var(--accent);color:#10372e;border-color:var(--accent)}
@@ -53,6 +74,7 @@ button:hover {border-color:#a1d0bd}
 .fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 label {display:grid;gap:5px;font-size:13px;line-height:1.4;color:#d4e6e2}
 input:not([type=checkbox]),select {display:block;min-width:0;width:100%;min-height:44px;padding:9px;border:1px solid #4b6c70;border-radius:8px;background:#0d242d;color:var(--text);font-size:16px}
+#entryKm {font-size:clamp(24px,6.6vw,32px);font-weight:700;font-variant-numeric:tabular-nums}
 form .fields,form>label {margin-bottom:12px}.fields {margin-top:10px}
 .actions,.line {flex-wrap:wrap}.actions {gap:7px}
 .list-row {padding:8px 0;border-top:1px solid var(--line)}.list-row>div {min-width:0}.list-row strong,.list-row small {display:block}
