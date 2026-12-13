@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style-v16.css?front=13">
+<link rel="stylesheet" href="./style-v16.css?front=14">
 <title>Renault Zoe · KilometerWatch</title>
 </head>
 <body><main class="wrap">
@@ -25,7 +25,6 @@
   <p id="basis" class="basis"></p>
   <div id="budgets" aria-label="Kilometer til fornøjelse"></div>
   <div class="car-data">
-    <div class="fact forecast-fact"><div><span id="forecastLabel">Længere frem</span><small id="forecastHint">Samlet råderum · skøn inkl. ferie</small></div><strong id="forecastKm">—</strong></div>
     <div class="fact odometer-fact"><div><button id="readingLabel" class="inline-action" type="button" aria-controls="history" title="Se kilometerhistorik">Seneste aflæsning</button><small id="lastDate"></small></div><strong id="lastKm">—</strong></div>
     <div class="fact">
       <div>
@@ -34,6 +33,7 @@
       </div>
       <div class="status-value"><strong id="yearStatus">—</strong><small id="yearQualifier" hidden></small></div>
     </div>
+    <div class="fact forecast-fact"><div><span id="forecastLabel">Længere frem</span><small id="forecastHint">Samlet skøn inkl. ferie</small></div><strong id="forecastKm">—</strong></div>
     <button id="newReading" class="primary wide">Opdatér kilometerstand</button>
   </div>
 </section>
@@ -88,5 +88,5 @@
  <p id="importError" class="error" role="alert" hidden></p>
  <div class="actions"><button id="applyImport" class="primary">Sammenflet</button><button id="cancelImport">Annuller</button></div>
 </dialog>
-<script type="module" src="./app-v16.js?front=13"></script>
+<script type="module" src="./app-v16.js?front=14"></script>
 </body></html>

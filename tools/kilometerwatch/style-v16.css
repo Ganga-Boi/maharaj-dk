@@ -36,7 +36,7 @@ h2 {font-size:18px;line-height:1.25;letter-spacing:-.025em} h3 {font-size:15px;m
 .fact {padding:7px 2px;border-bottom:1px solid var(--line)}
 .fact span,.fact small {display:block}.fact span,.fact strong {font-size:14px}.fact small {font-size:12px}
 .fact strong,.status-value {text-align:right;font-variant-numeric:tabular-nums}
-#forecastKm {white-space:nowrap;color:var(--accent);font-size:clamp(20px,5.5vw,28px);letter-spacing:-.035em}
+#forecastKm {white-space:nowrap;font-size:clamp(16px,4.5vw,22px);letter-spacing:-.025em}
 .odometer-fact {flex-wrap:wrap;row-gap:2px}
 #lastKm {margin-inline-start:auto;white-space:nowrap;font-size:clamp(23px,6.6vw,32px);line-height:1.08;letter-spacing:-.04em}
 .year-gauge {
