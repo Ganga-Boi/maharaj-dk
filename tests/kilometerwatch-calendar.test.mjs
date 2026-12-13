@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyze, day, defaults, iso, overview, plan, readingForOdometer, weekday} from '../tools/kilometerwatch/model-v16.js';
+import {GOAL, analyze, day, defaults, iso, overview, plan, readingForOdometer, weekday} from '../tools/kilometerwatch/model-v16.js';
 import {addReading} from '../tools/kilometerwatch/data-v16.js';
 
 const openingKm = 50000;
@@ -170,4 +170,107 @@ test('crossing the driving year never labels a partial allowance as four complet
   assert.equal(iso(four.end-1),'2027-11-07');
   assert.equal(four.ready,false);
   assert.match(four.reason,/2\. nov\./);
+});
+
+const forecastDate='2026-12-13';
+function withLatestReading() {
+  const state=withSundayReading();
+  addReading(state,{date:forecastDate,km:openingKm+2540,phase:'unknown'},forecastDate);
+  return state;
+}
+
+test('the August forecast reserves all essential costs, with five vacation weeks and no leisure trip commitment',()=>{
+  const {analysis,periods,forecast}=overview(withLatestReading(),forecastDate);
+  assert.equal(analysis.used,2540);
+  assert.equal(iso(forecast.end-1),'2027-08-31');
+  assert.deepEqual([forecast.here.days,forecast.here.workDays,forecast.here.assumedOffDays],[262,162,25]);
+  assert.deepEqual([forecast.here.work,forecast.here.shopping,forecast.here.margin,forecast.here.extra],[7128,1498,562,0]);
+  assert.equal(forecast.allowed,18263-2540);
+  assert.equal(forecast.fun,6535);
+  assert.deepEqual(periods.map(p=>p.fun),[0,129,570]);
+  assert.equal(periods[1].here.work,220);
+  assert.equal(periods[2].here.work,880);
+});
+
+test('dated or overlapping days off replace the undated leave allowance and free their actual weeks',()=>{
+  const state=withLatestReading();
+  const initial=overview(state,forecastDate);
+  state.off=[{from:'2026-12-14',to:'2026-12-18'},{from:'2026-12-16',to:'2026-12-20'}];
+  const partial=overview(state,forecastDate);
+  assert.equal(partial.forecast.here.assumedOffDays,20);
+  assert.equal(partial.forecast.fun,initial.forecast.fun);
+  assert.equal(partial.periods[1].fun-initial.periods[1].fun,220);
+  state.off=[{from:'2026-12-14',to:'2027-01-17'}];
+  const fullyDated=overview(state,forecastDate);
+  assert.equal(fullyDated.forecast.here.assumedOffDays,0);
+  assert.equal(fullyDated.forecast.here.work,initial.forecast.here.work);
+  assert.equal(fullyDated.forecast.fun,initial.forecast.fun);
+  state.off.push({from:'2027-01-18',to:'2027-01-18'});
+  assert.equal(overview(state,forecastDate).forecast.fun,initial.forecast.fun+44);
+});
+
+test('vacation still reserves small trips, buffer and independently planned extra driving',()=>{
+  const state=withLatestReading();
+  state.off=[{from:'2026-12-14',to:'2027-01-17'}];
+  const before=overview(state,forecastDate);
+  state.extra=[{date:'2026-12-16',km:300}];
+  const after=overview(state,forecastDate);
+  assert.equal(after.forecast.here.shopping,before.forecast.here.shopping);
+  assert.equal(after.forecast.here.margin,before.forecast.here.margin);
+  assert.equal(after.forecast.fun,before.forecast.fun-300);
+  assert.equal(after.periods[1].fun,before.periods[1].fun-300);
+});
+
+test('optional Copenhagen trip amounts never reserve entertainment or change an estimated gap',()=>{
+  const state=withLatestReading(),date='2026-12-15';
+  const before=overview(state,date);
+  for (const count of [0,2,28]) {
+    state.settings.usualTrips=count;state.settings.tripKm=100;
+    const actual=overview(state,date);
+    assert.equal(actual.gap,before.gap);
+    assert.equal(actual.forecast.fun,before.forecast.fun);
+    assert.deepEqual(actual.periods.map(p=>p.fun),before.periods.map(p=>p.fun));
+    for(const p of actual.periods) {
+      assert.equal(p.possible,Math.floor(p.fun/100));
+      assert.equal(p.left,p.fun%100);
+    }
+  }
+});
+
+test('unassigned vacation expires over the forecast calendar and completed leave is never deducted twice',()=>{
+  const state=withLatestReading(),date='2027-07-01';
+  addReading(state,{date,km:openingKm+14000,phase:'start'},date);
+  const later=overview(state,date).forecast;
+  assert.ok(later.here.assumedOffDays>0 && later.here.assumedOffDays<25);
+  state.off=[{from:'2027-01-04',to:'2027-02-07'}];
+  const taken=overview(state,date).forecast;
+  assert.equal(taken.here.assumedOffDays,0);
+  assert.equal(later.fun-taken.fun,44*later.here.assumedOffDays);
+});
+
+test('the forecast remains within the annual goal and holds back advice for stale or conflicting history',()=>{
+  const state=withLatestReading();
+  assert.equal(overview(state,'2026-12-17').forecast.ready,false);
+  const date='2026-12-14';
+  addReading(state,{date,km:openingKm+GOAL,phase:'start'},date);
+  const exhausted=overview(state,date);
+  assert.equal(exhausted.forecast.fun,0);
+  assert.ok(exhausted.forecast.annualShortfall>0);
+  assert.ok(exhausted.periods.every(p=>p.fun===0));
+  state.readings.push({date:'2026-12-12',km:openingKm-1,phase:'unknown'});
+  assert.equal(overview(state,date).forecast.ready,false);
+});
+
+test('the August horizon rolls to the driving-year end and handles a leap-year driving period',()=>{
+  const state=withLatestReading(),date='2027-09-01';
+  addReading(state,{date,km:openingKm+17000,phase:'start'},date);
+  const afterAugust=overview(state,date).forecast;
+  assert.equal(iso(afterAugust.end-1),'2027-11-01');
+  assert.equal(afterAugust.here.assumedOffDays,0);
+  const newYear='2027-11-02';
+  addReading(state,{date:newYear,km:openingKm+21500,phase:'start'},newYear);
+  const newForecast=overview(state,newYear).forecast;
+  assert.equal(iso(newForecast.end-1),'2028-08-31');
+  assert.equal(newForecast.year.days,366);
+  assert.equal(newForecast.here.assumedOffDays,25);
 });

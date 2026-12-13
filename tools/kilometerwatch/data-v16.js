@@ -1,4 +1,4 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=12';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=13';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
@@ -24,7 +24,8 @@ const references=[
   {date:'2026-11-18',km:115758,phase:'start',opening:true,label:testLabel},
   {date:'2026-11-19',km:115923,phase:'end',label:testLabel},
   {date:'2026-12-04',km:116643,phase:'unknown',label:restoredLabel},
-  {date:'2026-12-08',km:116950,phase:'unknown',label:restoredLabel}
+  {date:'2026-12-08',km:116950,phase:'unknown',label:restoredLabel},
+  {date:'2026-12-13',km:117235,phase:'unknown',label:'Bekræftet kilometerstand'}
 ];
 const referenceKeys=new Set(references.map(keyOf));
 export const isCorrectedReading=r=>r.date===OLD_REFERENCE.date && r.km===OLD_REFERENCE.km;
