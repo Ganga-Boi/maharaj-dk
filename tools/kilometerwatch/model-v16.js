@@ -55,12 +55,25 @@ export function analyze(state, today) {
     if (!high || top.km>=high.km) high=top;
   }
   const year=yearAt(today), last=rows.at(-1);
-  const opening=byDate.get(iso(year.start))?.find(r=>r.opening || r.phase==='start');
+  const openingDate=iso(year.start);
+  const fixedOpening=openingDate===FIRST?byDate.get(openingDate)?.find(r=>r.km===START_KM && r.opening):null;
+  const opening=fixedOpening??byDate.get(openingDate)?.find(r=>r.opening || r.phase==='start');
   const previousEnd=byDate.get(iso(year.start-1))?.at(-1);
   const baseline=opening ?? (previousEnd?.phase==='end' ? previousEnd : null);
   if (opening && previousEnd?.phase==='end' && previousEnd.km!==opening.km) {
     conflicts.push({kind:'boundary',rows:[previousEnd,opening]});
   }
+  // Only uncertainty about the measured start or current reading obstructs
+  // the annual calculation. In-between readings remain available for review.
+  const blockingConflicts=conflicts.filter(c=>{
+    if(c.kind==='boundary')return !fixedOpening;
+    if(c.kind==='opening') {
+      if(c.date===openingDate)return !fixedOpening;
+      return c.date===last?.date && state.confirmed[c.date]!==c.rows.map(r=>r.km).join(',');
+    }
+    if(c.kind==='same')return c.date===last?.date;
+    return c.rows[0].km>last?.km || (!fixedOpening && c.rows.some(r=>r===baseline));
+  });
   const age=last?day(today)-day(last.date):null;
   const used=baseline && last && last.date>=baseline.date ? last.km-baseline.km : null;
   // Explicit closing readings include the completed day. A partial day or a
@@ -70,9 +83,8 @@ export function analyze(state, today) {
   const pace=elapsed>0 && used!==null && used>=0 ? used*365.2425/elapsed : null;
   const paceLow=pace!==null?used*365.2425/elapsedHi:null;
   let reason='', needsReading=false;
-  if (conflicts.length) reason='Afklar de modstridende aflæsninger i Historik.';
-  else if (state.issues.some(i=>i.block && !i.seen)) reason='Tjek de ulæste historikdata i Historik.';
-  else if (age!==null && age<0) reason='En aflæsning ligger efter telefonens dato. Kontrollér datoen i Historik.';
+  if (blockingConflicts.length || state.issues.some(i=>i.block && !i.seen) || (age!==null && age<0))
+    reason='Indtast bilens aktuelle kilometerstand for et nyt råd.';
   else if (today<FIRST) reason='Årsperioden begynder 2. november 2026.';
   else if (!baseline) reason='Tilføj en målt startstand for det nye kørselsår i Historik.';
   else {
@@ -82,7 +94,7 @@ export function analyze(state, today) {
       reason=last.phase==='unknown'?'Sidste måling har kun en dato. Aflæs bilen for at se dit råderum.':'Kørsel efter gårsdagens måling er ukendt. Aflæs bilen for at se dit råderum.';
     needsReading=Boolean(reason);
   }
-  return {rows,byDate,conflicts,baseline,last,age,used,pace,paceLow,elapsed,elapsedHi,year,reason,needsReading};
+  return {rows,byDate,conflicts,blockingConflicts,baseline,last,age,used,pace,paceLow,elapsed,elapsedHi,year,reason,needsReading};
 }
 export function isWorkDate(state,date) {
   return state.settings.workWeek.includes(weekday(day(date))) && !state.off.some(r=>r.from<=date && date<=r.to);

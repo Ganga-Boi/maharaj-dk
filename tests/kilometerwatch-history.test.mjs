@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyze, defaults, overview, readingForOdometer} from '../tools/kilometerwatch/model-v16.js';
-import {STORE, PREVIOUS, LAST_SAVED, ORIGINAL, DAMAGED, addReading, commit, loadBook, mergeBook, parseBackup, portable, rawBackup, repairBase} from '../tools/kilometerwatch/data-v16.js';
+import {STORE, PREVIOUS, LAST_SAVED, ORIGINAL, DAMAGED, addReading, addCurrentReading, currentReadingConflicts, commit, loadBook, mergeBook, parseBackup, portable, rawBackup, repairBase} from '../tools/kilometerwatch/data-v16.js';
 
 const today='2026-11-22';
 const baseline={date:'2026-11-02',km:114695,phase:'start',opening:true,label:'Årets dokumenterede startstand'};
@@ -278,4 +278,84 @@ test('the new confirmed December 13 reading is dated history and never overwrite
   addReading(next,later,later.date);
   commit(storage,current.raw,next);
   assert.deepEqual(analyze(loadBook(storage,later.date).state,later.date).last,later);
+});
+
+test('merging the confirmed December reading with an earlier same-day reading no longer blocks the budget',()=>{
+  const date='2026-12-13';
+  const local=oldState([baseline,...documented,...decemberReferences,
+    {date,km:117150,phase:'mid',workLeft:0,booked:0,extraLeft:0,minuteOfDay:600}]);
+  local.confirmed[date]='117150';
+  const raw=JSON.stringify(local),storage=storageFor({[STORE]:raw});
+  const book=loadBook(storage,date),view=overview(book.state,date);
+  assert.equal(view.analysis.last.km,117235);
+  assert.equal(book.state.confirmed[date],'117150,117235');
+  assert.ok(book.state.readings.some(r=>r.km===117150));
+  assert.equal(view.analysis.blockingConflicts.length,0);
+  assert.equal(view.forecast.fun,6363);
+  assert.equal(storage.getItem(PREVIOUS),raw);
+  assert.deepEqual(loadBook(storage,date),book);
+});
+
+test('a later documented reading excludes impossible older values but preserves originals and valid newer readings',()=>{
+  const date='2026-12-13';
+  const impossible={date:'2026-12-10',km:118900,phase:'unknown'};
+  const state=oldState([baseline,...documented,...decemberReferences,impossible]);
+  const raw=JSON.stringify(state),storage=storageFor({[STORE]:raw});
+  const book=loadBook(storage,date),view=overview(book.state,date);
+  assert.ok(book.state.excluded.includes('2026-12-10/118900'));
+  assert.deepEqual(book.state.readings.find(r=>r.km===118900),impossible);
+  assert.equal(view.analysis.last.km,117235);
+  assert.equal(view.forecast.ready,true);
+  assert.equal(storage.getItem(PREVIOUS),raw);
+  assert.deepEqual(loadBook(storage,date),book);
+  const next=structuredClone(book.state),later='2026-12-14';
+  addCurrentReading(next,readingForOdometer(next,later,117300,new Date(2026,11,14,17)),later);
+  commit(storage,book.raw,next);
+  assert.equal(analyze(loadBook(storage,later).state,later).last.km,117300);
+});
+
+test('historical disagreements between the measured start and latest actual remain visible without blocking advice',()=>{
+  const date='2026-12-13';
+  const ambiguous=[{date:'2026-12-09',km:117100,phase:'unknown'},{date:'2026-12-10',km:117000,phase:'unknown'}];
+  const storage=storageFor({[STORE]:JSON.stringify(oldState([baseline,...documented,...decemberReferences,...ambiguous]))});
+  const {state}=loadBook(storage,date),view=overview(state,date);
+  assert.ok(view.analysis.conflicts.some(c=>c.kind==='fall'));
+  assert.equal(view.analysis.blockingConflicts.length,0);
+  assert.equal(view.analysis.last.km,117235);
+  assert.equal(view.forecast.fun,6363);
+  assert.ok(ambiguous.every(a=>state.readings.some(r=>r.date===a.date&&r.km===a.km)));
+});
+
+test('an unreadable v15 history does not obstruct a current documented measurement and its original is retained',()=>{
+  const key='kilometerwatch-v7-manuel',value='{unreadable';
+  const storage=storageFor({[key]:value});
+  const book=loadBook(storage,'2026-12-13');
+  assert.ok(book.state.issues.some(i=>i.message.includes(key)));
+  assert.ok(book.state.issues.every(i=>!i.block));
+  assert.equal(storage.getItem(key),value);
+  assert.equal(JSON.parse(storage.getItem(ORIGINAL)).keys[key],value);
+  assert.equal(overview(book.state,'2026-12-13').forecast.ready,true);
+});
+
+test('direct entry of a current actual can correct incompatible stored values after confirmation',()=>{
+  const date='2026-12-14',storage=storageFor(),book=loadBook(storage,'2026-12-13');
+  const state=structuredClone(book.state);
+  const high={date,km:118000,phase:'unknown'},future={date:'2026-12-15',km:118100,phase:'unknown'};
+  state.readings.push(high,future);
+  state.issues.push({message:'Ødelagt ældre kopi',block:true,seen:false});
+  const raw=JSON.stringify(state);
+  const r=readingForOdometer(state,date,117300,new Date(2026,11,14,17));
+  assert.equal(currentReadingConflicts(state,r,date).length,2);
+  assert.throws(()=>addCurrentReading(state,r,date),/Bekræft/);
+  assert.equal(JSON.stringify(state),raw);
+  assert.throws(()=>addCurrentReading(state,{...r,km:117200},date,true),/lavere end en bekræftet/);
+  addCurrentReading(state,r,date,true);
+  assert.ok(state.excluded.includes('2026-12-14/118000') && state.excluded.includes('2026-12-15/118100'));
+  assert.ok(state.readings.some(row=>row.km===118000) && state.readings.some(row=>row.km===118100));
+  assert.equal(analyze(state,date).last.km,117300);
+  assert.equal(overview(state,date).forecast.ready,true);
+  assert.ok(state.issues.every(i=>!i.block));
+  const imported=parseBackup(portable(state),date).state;
+  assert.ok(imported.excluded.includes('2026-12-15/118100'));
+  assert.equal(analyze(imported,date).last.km,117300);
 });

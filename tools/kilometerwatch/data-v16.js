@@ -1,4 +1,4 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=14';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=15';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
@@ -72,6 +72,28 @@ const foldRows=(a,b)=>{
 function issue(s,message,block=false) {
   if (!s.issues.some(i=>i.message===message)) s.issues.push({message,block,seen:false});
 }
+function activeRows(s) {
+  const excluded=new Set(s.excluded);
+  return s.readings.filter(r=>!excluded.has(keyOf(r)));
+}
+function excludeRows(s,rows,message) {
+  if(!rows.length)return;
+  s.excluded.push(...rows.map(keyOf));
+  issue(s,rows.length+' '+message);
+}
+function confirmDate(s,date) {
+  s.confirmed[date]=activeRows(s).filter(r=>r.date===date).map(r=>r.km).join(',');
+}
+function releaseOldIssues(s,today) {
+  const a=analyze(s,today);
+  if(!a.baseline || a.last?.date!==today || a.blockingConflicts.length)return;
+  const confirmed=s.confirmed[today]===a.byDate.get(today).map(r=>r.km).join(',');
+  if(confirmed || referenceKeys.has(keyOf(a.last))) {
+    // A verified start and a fresh actual odometer value are sufficient for
+    // the annual budget. Unreadable older files remain listed in history.
+    for(const i of s.issues)i.block=false;
+  }
+}
 function seed(s,today) {
   s.readings=foldRows(s.readings,references.filter(r=>r.date<=today));
   const incorrect=s.readings.find(isCorrectedReading);
@@ -80,6 +102,23 @@ function seed(s,today) {
     const key=keyOf(incorrect);
     if(!s.excluded.includes(key))s.excluded.push(key);
   }
+  const excluded=new Set(s.excluded);
+  const anchors=references.filter(r=>r.date<=today && !excluded.has(keyOf(r)));
+  // A later documented reading bounds all earlier mileage. Preserve impossible
+  // older values in the history instead of letting them obstruct the new reading.
+  const conflicting=activeRows(s).filter(r=>!referenceKeys.has(keyOf(r)) &&
+    anchors.some(anchor=>r.date<anchor.date && r.km>anchor.km));
+  excludeRows(s,conflicting,'ældre aflæsninger er udeladt, fordi de modsiger en senere bekræftet kilometerstand. Originalerne er bevaret.');
+  const rows=activeRows(s);
+  for(const anchor of anchors) {
+    // Different values on a documented date can be successive measurements.
+    // The odometer's increasing order preserves all of their actual values.
+    const group=rows.filter(r=>r.date===anchor.date);
+    const timed=group.filter(r=>r.minuteOfDay!==undefined && r.minuteOfDay!==null);
+    if(group.length>1 && timed.every((r,i)=>i===0 || timed[i-1].minuteOfDay<=r.minuteOfDay))
+      confirmDate(s,anchor.date);
+  }
+  releaseOldIssues(s,today);
 }
 export function checkSettings(v) {
   check(object(v),'Ugyldige kørselsindstillinger.');
@@ -323,7 +362,7 @@ export function parseBackup(v,today) {
   }
   s=checkState(s);
   check(s.readings.length || s.recovery.length || s.issues.length || hasPlan,'Kopien indeholder ingen kilometerdata.');
-  check(![...s.readings,...s.recovery].some(r=>r.date>today),'Kopien indeholder aflæsninger efter telefonens dato.');
+  check(![...activeRows(s),...s.recovery].some(r=>r.date>today),'Kopien indeholder aflæsninger efter telefonens dato.');
   return {state:s,hasPlan,settingsFields:[...presentSettings],fullPlan};
 }
 function mergeHistory(res,s,restoringFresh=false) {
@@ -384,6 +423,28 @@ export function addReading(state,input,today) {
   if (same.length<=1 || state.confirmed[r.date]===same.map(o=>o.km).join(',')) {
     state.confirmed[r.date]=[...new Set([...same.map(o=>o.km),r.km])].sort((a,b)=>a-b).join(',');
   }
+}
+export function currentReadingConflicts(state,input,today) {
+  const r=reading(input);
+  check(r.date===today && today>=FIRST,'Kontrollér telefonens dato.');
+  const active=activeRows(state);
+  const confirmed=active.filter(x=>referenceKeys.has(keyOf(x)) && x.date<=today);
+  const baseline=analyze(state,today).baseline;
+  const minimum=Math.max(baseline?.km??0,...confirmed.map(x=>x.km));
+  check(r.km>=minimum,'Kilometerstanden er lavere end en bekræftet aflæsning på '+minimum.toLocaleString('da-DK')+' km. Kontrollér tallet.');
+  return active.filter(x=>x.date>today || x.km>r.km);
+}
+export function addCurrentReading(state,input,today,allowCorrection=false) {
+  const r=reading(input), conflicts=currentReadingConflicts(state,r,today);
+  check(!conflicts.length || allowCorrection,'Bekræft bilens aktuelle kilometerstand.');
+  excludeRows(state,conflicts,'modstridende aflæsninger er udeladt efter en ny bekræftet kilometerstand. Originalerne er bevaret.');
+  const key=keyOf(r),old=state.readings.find(x=>keyOf(x)===key);
+  state.excluded=state.excluded.filter(k=>k!==key);
+  if(old?.opening)r.opening=true;
+  if(old?.label)r.label=old.label;
+  state.readings=foldRows([r],state.readings);
+  confirmDate(state,today);
+  releaseOldIssues(state,today);
 }
 export function locked(fn) {
   if (navigator.locks?.request) return navigator.locks.request('kilometerwatch-writes',fn);

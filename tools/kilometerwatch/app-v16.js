@@ -1,5 +1,5 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=14';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=14';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=15';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,addCurrentReading,currentReadingConflicts,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=15';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
@@ -29,7 +29,7 @@ async function change(fn,success) {
   finally{busy=false;}
 }
 function yearStatus(p,budget) {
-  if (p.conflicts.length || !p.baseline || p.used===null || p.age<0 || p.stateIssue) return ['Afventer afklaring',''];
+  if (p.blockingConflicts.length || !p.baseline || p.used===null || p.age<0 || p.stateIssue) return ['Afventer aflæsning',''];
   if (p.used>=LIMIT) return ['Over grænsen','bad'];
   if (budget.ready && budget.committed>LIMIT) return ['Risiko for overskridelse','bad','Skøn · '+km(budget.annualShortfall)+' over målet'];
   if (p.used>GOAL) return ['Over årsmålet','warn'];
@@ -100,7 +100,7 @@ function renderHome(view) {
   $('basis').classList.toggle('warn',blocked || (provisional && p.age>0));
   $('budgets').replaceChildren(...periods.map(period=>periodCard(period,blocked)));
   renderForecast(forecast);
-  write('readingLabel',p.conflicts.length?'Seneste omstridte aflæsning':'Seneste aflæsning');
+  write('readingLabel',p.blockingConflicts.length || p.age<0 || p.stateIssue?'Seneste gemte tal':'Seneste aflæsning');
   write('lastKm',p.last?km(p.last.km):'—');
   write('lastDate',p.last?dateText(p.last.date,true):'');
   const status=yearStatus(p,budget);
@@ -204,14 +204,13 @@ function render() {
   }
   const s=book.state, view=overview(s,renderedDate), a=view.analysis;
   a.stateIssue=s.issues.some(i=>i.block && !i.seen);
-  const review=a.conflicts.length || a.stateIssue || a.age<0;
   const needsOpening=!a.baseline && renderedDate>=FIRST;
-  write('newReading',review?'Afklar aflæsninger':needsOpening?'Indtast årets startstand':'Opdatér kilometerstand');
-  $('newReading').onclick=review?()=>{location.hash='history';}:()=>openEntry(needsOpening?'opening':'today');
+  write('newReading',needsOpening?'Indtast årets startstand':'Opdatér kilometerstand');
+  $('newReading').onclick=()=>openEntry(needsOpening?'opening':'today');
   renderHome(view);
   if (!$('history').hidden) {
     renderHistory(a);
-    const valid=a.used!==null && !a.stateIssue && !a.conflicts.length && a.age>=0;
+    const valid=a.used!==null && !a.stateIssue && !a.blockingConflicts.length && a.age>=0;
     let summary=valid?km(a.used)+' kørt i kørselsåret ved seneste måling. '+km(Math.abs(GOAL-a.used))+
       (a.used>GOAL?' over årsmålet.':' til årsmålet.'):'';
     if(valid && a.pace!==null) {
@@ -250,9 +249,14 @@ $('entryForm').onsubmit=async e=>{
     const odometer=okNumber($('entryKm').value);
     const r=entryMode==='opening'?{date,km:odometer,phase:'start'}:readingForOdometer(book.state,date,odometer,now);
     const next=structuredClone(book.state);
-    addReading(next,r,today);
+    let corrected=false;
+    if(entryMode==='today') {
+      corrected=currentReadingConflicts(next,r,today).length>0;
+      if(corrected && !confirm('Bekræft '+km(r.km)+' som bilens aktuelle kilometerstand. Modstridende tal bevares i historikken.'))return;
+      addCurrentReading(next,r,today,corrected);
+    } else addReading(next,r,today);
     const prev=analyze(book.state,today).rows.filter(x=>x.date<=r.date).at(-1);
-    if(prev && r.km-prev.km>Math.max(1,day(r.date)-day(prev.date))*600+200 && !confirm('Bekræft stigning på '+km(r.km-prev.km)+' siden forrige aflæsning.'))return;
+    if(!corrected && prev && r.km-prev.km>Math.max(1,day(r.date)-day(prev.date))*600+200 && !confirm('Bekræft stigning på '+km(r.km-prev.km)+' siden forrige aflæsning.'))return;
     await writeBook(next,entryToken);$('entryDialog').close();inform('Aflæsning gemt.');
   }catch(err){
     if(safeGet(STORE)!==entryToken){await reloadBook();entryToken=book.raw;render();}
