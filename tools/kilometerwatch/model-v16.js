@@ -59,10 +59,10 @@ export function analyze(state, today) {
   }
   const age=last?day(today)-day(last.date):null;
   const used=baseline && last && last.date>=baseline.date ? last.km-baseline.km : null;
-  // Legacy samples have a date only. Explicit closing readings include the completed day.
-  // A partial day gives a range without inventing its measurement time.
+  // Explicit closing readings include the completed day. A partial day or a
+  // date-only sample gives a range without inventing its measurement time.
   const elapsed=last?day(last.date)-year.start+(last.phase==='end'?1:0):0;
-  const elapsedHi=elapsed+(last?.phase==='mid'?1:0);
+  const elapsedHi=elapsed+(['mid','unknown'].includes(last?.phase)?1:0);
   const pace=elapsed>0 && used!==null && used>=0 ? used*365.2425/elapsed : null;
   const paceLow=pace!==null?used*365.2425/elapsedHi:null;
   let reason='', needsReading=false;
