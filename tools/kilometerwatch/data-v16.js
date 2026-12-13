@@ -1,7 +1,8 @@
-import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=6';
+import {FIRST,START_KM,KNOWN as OLD_REFERENCE,day,defaults,keyOf,order,analyze,COMMUTE_KM} from './model-v16.js?front=12';
 
 export const STORE='kilometerwatch.v16.state';
 export const PREVIOUS='kilometerwatch.v16.previous';
+export const LAST_SAVED='kilometerwatch.v16.last-saved';
 export const ORIGINAL='kilometerwatch.v16.before-migration';
 export const DAMAGED='kilometerwatch.v16.before-repair';
 const MANUAL='kilometerwatch-v7-manuel', ARCHIVE='kilometerwatch-v12-older-readings';
@@ -16,11 +17,14 @@ const owns=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const num=(v,min,max)=>Number.isSafeInteger(v) && v>=min && v<=max;
 const bounds={workKm:[0,500],tripKm:[1,2000],usualTrips:[0,28],shopping:[0,5000],margin:[0,5000]};
 const testLabel='Batteritest · november 2026';
+const restoredLabel='Bekræftet aflæsning · gendannet fra tidligere visning';
 const references=[
   {date:FIRST,km:START_KM,phase:'start',opening:true,label:'Årets dokumenterede startstand'},
   {date:'2026-11-17',km:115758,phase:'end',label:testLabel},
   {date:'2026-11-18',km:115758,phase:'start',opening:true,label:testLabel},
-  {date:'2026-11-19',km:115923,phase:'end',label:testLabel}
+  {date:'2026-11-19',km:115923,phase:'end',label:testLabel},
+  {date:'2026-12-04',km:116643,phase:'unknown',label:restoredLabel},
+  {date:'2026-12-08',km:116950,phase:'unknown',label:restoredLabel}
 ];
 const referenceKeys=new Set(references.map(keyOf));
 export const isCorrectedReading=r=>r.date===OLD_REFERENCE.date && r.km===OLD_REFERENCE.km;
@@ -183,55 +187,101 @@ function legacyValues(storage,keys=LEGACY) {
   for (const k of keys) {const v=storage.getItem(k);if (v!==null) result[k]=v;}
   return result;
 }
+function decodeCopy(raw) {
+  try {return checkState(JSON.parse(raw));}
+  catch {return null;}
+}
+function localCopies(getValue) {
+  const copies=[];
+  for (const key of [LAST_SAVED,PREVIOUS]) {
+    const raw=getValue(key);
+    if (typeof raw!=='string') continue;
+    copies.push(decodeCopy(raw));
+  }
+  return copies;
+}
+function mergeCopies(state,copies) {
+  for (const copy of copies) if (copy) mergeHistory(state,copy);
+  return checkState(state);
+}
+function preserveRaw(storage,raw) {
+  const saved=JSON.parse(storage.getItem(DAMAGED)??'[]');
+  check(Array.isArray(saved),'Reparationskopien kan ikke opdateres.');
+  if (!saved.includes(raw)) storage.setItem(DAMAGED,JSON.stringify([...saved,raw]));
+}
+function saveLatest(storage,encoded) {
+  // The primary has already been saved. A full secondary copy helps when a
+  // browser restores an older primary value or removes just that key.
+  try {
+    const old=storage.getItem(LAST_SAVED);
+    if (old===encoded) return;
+    if (old!==null && !decodeCopy(old)) preserveRaw(storage,old);
+    storage.setItem(LAST_SAVED,encoded);
+  } catch {
+    // Retain the existing copy if the browser cannot allocate more space.
+  }
+}
 export function loadBook(storage,today) {
   const raw=storage.getItem(STORE);
+  const copies=localCopies(k=>storage.getItem(k));
   if (raw!==null) {
     const saved=JSON.parse(raw);
-    const state=checkState(saved);
+    let state=checkState(saved);
     const before=JSON.stringify(state);
+    state=mergeCopies(state,copies);
+    const recovered=JSON.stringify(state)!==before;
     // A v15 tab can remain open while the installed app upgrades. Pick up later odometer edits.
     const legacy=readLegacy(legacyValues(storage,LIVE),today);
     state.readings=foldRows(state.readings,legacy.readings);
     state.issues.push(...legacy.issues.filter(i=>!state.issues.some(x=>x.message===i.message)));
     seed(state,today);
-    if(saved.settings.workKm!==COMMUTE_KM || JSON.stringify(state)!==before) return commit(storage,raw,state);
+    if(saved.settings.workKm!==COMMUTE_KM || JSON.stringify(state)!==before) return commit(storage,raw,state,recovered);
+    saveLatest(storage,raw);
     return {state,raw};
   }
   const original=legacyValues(storage);
-  const initial=readLegacy(original,today);
+  const legacy=readLegacy(original,today);
+  const latest=copies.find(Boolean);
+  check(latest || !copies.length,'De lokale kopier er ulæselige. Gendan historikken fra en tidligere kopi.');
+  const initial=latest?mergeCopies(structuredClone(latest),copies):legacy;
+  if (latest) mergeHistory(initial,legacy);
   seed(initial,today);
   const state=checkState(initial);
   if (storage.getItem(ORIGINAL)===null) storage.setItem(ORIGINAL,JSON.stringify({app:'KilometerWatch',version:15,keys:original}));
   const encoded=JSON.stringify(state);
   storage.setItem(STORE,encoded);
+  saveLatest(storage,encoded);
   return {state,raw:encoded};
 }
 export function commit(storage,expected,next,repair=false) {
   const state=checkState(next), encoded=JSON.stringify(state);
   const current=storage.getItem(STORE);
   check(current===expected,'Data er ændret i en anden fane. Åbn visningen igen og gentag ændringen.');
-  if (encoded===current) return {state,raw:current};
+  if (encoded===current) {saveLatest(storage,encoded);return {state,raw:current};}
   if (current===null && storage.getItem(ORIGINAL)===null) {
     storage.setItem(ORIGINAL,JSON.stringify({app:'KilometerWatch',version:15,keys:legacyValues(storage)}));
   }
   if (current!==null) {
     if (repair) {
-      // Retain every distinct damaged primary value if another recovery is required.
-      const old=JSON.parse(storage.getItem(DAMAGED)??'[]');
-      check(Array.isArray(old),'Reparationskopien kan ikke opdateres.');
-      if (!old.includes(current)) storage.setItem(DAMAGED,JSON.stringify([...old,current]));
-    } else storage.setItem(PREVIOUS,current);
+      // Leave the other local copies intact until the recovered primary is saved.
+      preserveRaw(storage,current);
+    } else {
+      const previous=storage.getItem(PREVIOUS);
+      if (previous!==null && !decodeCopy(previous)) preserveRaw(storage,previous);
+      storage.setItem(PREVIOUS,current);
+    }
   }
   storage.setItem(STORE,encoded);
+  saveLatest(storage,encoded);
   return {state,raw:encoded};
 }
 export function portable(state) {return {app:'KilometerWatch',version:16,exportedAt:new Date().toISOString(),state};}
 export function rawBackup(storage) {
   return {app:'KilometerWatch',version:16,source:'Rå kilometerdata',capturedAt:new Date().toISOString(),
-    keys:legacyValues(storage,[...LEGACY,STORE,PREVIOUS,ORIGINAL,DAMAGED])};
+    keys:legacyValues(storage,[...LEGACY,STORE,LAST_SAVED,PREVIOUS,ORIGINAL,DAMAGED])};
 }
 export function parseBackup(v,today) {
-  let s, hasPlan=false;
+  let s, hasPlan=false, fullPlan=false;
   const presentSettings=new Set();
   function collectSettings(obj) {
     if(!object(obj))return;
@@ -240,14 +290,21 @@ export function parseBackup(v,today) {
   }
   check(!v?.app || v.app==='KilometerWatch','Filen tilhører en anden app.');
   if (v?.schema===16 || v?.state || (v?.version===16 && !v.keys)) {
-    s=checkState(v.state??v);hasPlan=true;
+    s=checkState(v.state??v);hasPlan=fullPlan=true;
   } else if (object(v?.keys)) {
-    if (typeof v.keys[STORE]==='string') {
+    const copies=localCopies(k=>v.keys[k]);
+    const latest=copies.find(Boolean);
+    if (typeof v.keys[STORE]==='string' || latest) {
       // Never silently substitute an older snapshot for an unreadable primary.
-      try {s=checkState(JSON.parse(v.keys[STORE]));hasPlan=true;}
-      catch {check(typeof v.keys[PREVIOUS]==='string','Den rå kopis primære v16-historik er ulæselig.');
-        s=checkState(JSON.parse(v.keys[PREVIOUS]));hasPlan=true;
-        issue(s,'Den rå primærhistorik var ulæselig. Den foregående v16-kopi er valgt. Kontrollér seneste aflæsning.',true);}
+      if (typeof v.keys[STORE]==='string') {
+        try {s=checkState(JSON.parse(v.keys[STORE]));}
+        catch {check(latest,'Den rå kopis primære v16-historik er ulæselig.');
+          s=structuredClone(latest);
+          issue(s,'Den rå primærhistorik var ulæselig. Kontrollér seneste aflæsning i den lokale kopi.',true);}
+      } else s=structuredClone(latest);
+      s=mergeCopies(s,copies);
+      mergeHistory(s,readLegacy(v.keys,today));
+      hasPlan=fullPlan=true;
     } else {
       check(LEGACY.some(k=>typeof v.keys[k]==='string'),'Ingen kendte kilometerdata i filen.');
       s=readLegacy(v.keys,today);
@@ -266,20 +323,23 @@ export function parseBackup(v,today) {
   s=checkState(s);
   check(s.readings.length || s.recovery.length || s.issues.length || hasPlan,'Kopien indeholder ingen kilometerdata.');
   check(![...s.readings,...s.recovery].some(r=>r.date>today),'Kopien indeholder aflæsninger efter telefonens dato.');
-  return {state:s,hasPlan,settingsFields:[...presentSettings],fullPlan:hasPlan && (v?.schema===16 || !!v?.state || typeof v?.keys?.[STORE]==='string')};
+  return {state:s,hasPlan,settingsFields:[...presentSettings],fullPlan};
 }
-export function mergeBook(local,imported,usePlan,today) {
-  const res=structuredClone(local), s=imported.state, oldKeys=new Set(res.readings.map(keyOf));
-  const restoringFresh=usePlan && imported.fullPlan && !Object.keys(local.confirmed).length &&
-    local.readings.every(r=>referenceKeys.has(keyOf(r)) || isCorrectedReading(r));
+function mergeHistory(res,s,restoringFresh=false) {
+  const oldKeys=new Set(res.readings.map(keyOf));
   res.readings=foldRows(res.readings,s.readings);
   res.recovery=foldRows(res.recovery,s.recovery);
   for (const k of s.excluded) {
-    const isSeedOnly=local.readings.some(r=>keyOf(r)===k && r.label===testLabel && referenceKeys.has(k));
-    if (!oldKeys.has(k) || (isSeedOnly && restoringFresh)) res.excluded.push(k);
+    if (!oldKeys.has(k) || (restoringFresh && referenceKeys.has(k))) res.excluded.push(k);
   }
   for (const [d,sig] of Object.entries(s.confirmed)) if (!res.confirmed[d]) res.confirmed[d]=sig;
   for (const i of s.issues) if (!res.issues.some(j=>j.message===i.message)) res.issues.push({...i});
+}
+export function mergeBook(local,imported,usePlan,today) {
+  const res=structuredClone(local), s=imported.state;
+  const restoringFresh=usePlan && imported.fullPlan && !Object.keys(local.confirmed).length &&
+    local.readings.every(r=>referenceKeys.has(keyOf(r)) || isCorrectedReading(r));
+  mergeHistory(res,s,restoringFresh);
   if (usePlan && imported.hasPlan) {
     if (imported.fullPlan) {
       res.settings=structuredClone(s.settings);res.off=structuredClone(s.off);res.extra=structuredClone(s.extra);
@@ -291,7 +351,11 @@ export function mergeBook(local,imported,usePlan,today) {
   return checkState(res);
 }
 export function repairBase(storage,today) {
-  const s=readLegacy(legacyValues(storage),today);seed(s,today);return checkState(s);
+  const legacy=readLegacy(legacyValues(storage),today),copies=localCopies(k=>storage.getItem(k));
+  const latest=copies.find(Boolean);
+  const s=latest?mergeCopies(structuredClone(latest),copies):legacy;
+  if (latest) mergeHistory(s,legacy);
+  seed(s,today);return checkState(s);
 }
 export function addReading(state,input,today) {
   const r=reading(input);
