@@ -1,9 +1,9 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=12';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=12';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=13';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=13';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
-const fields=['tripKm','usualTrips','shopping','margin'];
+const fields=['tripKm','shopping','margin'];
 const km=n=>fmt(n)+' km';
 let book, fatal='', pending=null, entryToken=null, entryMode='today';
 let shownHistory=35, shownRecovery=25, renderedDate='', settingsDirty=false, busy=false;
@@ -47,10 +47,7 @@ function showYearStatus(text,zone='') {
 function recommendation(p) {
   if (p.annualShortfall) return 'Årets planlagte kørsel overstiger budgettet.';
   if (p.shortfall) return 'Periodens reserver overstiger budgettet med '+km(p.shortfall)+'.';
-  const skip=p.usual-p.possible;
-  if (skip<=0 || p.possible===0) return '';
-  const count=skip===1?'én':fmt(skip), trips=fmt(p.usual)+(p.usual===1?' tur':' ture');
-  return 'Hvis du har '+trips+' planlagt, så spring '+count+' over.';
+  return '';
 }
 function periodCard(p,blocked) {
   const card=node('article','','budget '+(p.period==='this'?'current':'upcoming'));
@@ -79,7 +76,7 @@ function periodCard(p,blocked) {
   const amount=node('p','','amount');
   amount.append(node('strong',fmt(p.fun)),node('span',' km'));
   card.append(amount);
-  const trips=p.possible===0?'Ingen København-tur':p.possible===1?'1 tur til København':fmt(p.possible)+' ture til København';
+  const trips=p.possible===0?'Ingen København-tur':p.possible===1?'Op til 1 tur til København':'Op til '+fmt(p.possible)+' ture til København';
   const detail=node('p','','trip-result');
   const distance=p.possible?' ('+km(p.fun-p.left)+')':'';
   detail.append(node('strong',trips),document.createTextNode(distance+' · '+km(p.left)+(p.possible?' tilovers':' til kortere ture')));
@@ -88,8 +85,13 @@ function periodCard(p,blocked) {
   if(advice)card.append(node('p',advice,'recommendation'));
   return card;
 }
+function renderForecast(p) {
+  write('forecastLabel',p.end?'Til '+dateText(iso(p.end-1),true):'Længere frem');
+  write('forecastHint',p.ready?'Samlet råderum · skøn inkl. ferie':'Afventer beregning');
+  write('forecastKm',p.ready?km(p.fun):'—');
+}
 function renderHome(view) {
-  const {analysis:p,periods,provisional}=view;
+  const {analysis:p,periods,forecast,provisional}=view;
   const blocked=!!p.reason && !provisional;
   let basis='Kilometer til fornøjelse · skøn';
   if(blocked) basis=p.reason;
@@ -99,6 +101,7 @@ function renderHome(view) {
   write('basis',basis);
   $('basis').classList.toggle('warn',blocked || provisional);
   $('budgets').replaceChildren(...periods.map(period=>periodCard(period,blocked)));
+  renderForecast(forecast);
   write('readingLabel',p.conflicts.length?'Seneste omstridte aflæsning':'Seneste aflæsning');
   write('lastKm',p.last?km(p.last.km):'—');
   write('lastDate',p.last?dateText(p.last.date,true):'');
@@ -199,6 +202,7 @@ function render() {
     write('newReading','Gendan aflæsninger');$('newReading').onclick=()=>{location.hash='backup';};
     $('basis').classList.add('warn');
     $('budgets').replaceChildren(...Object.keys(periodNames).map(period=>periodCard({period},true)));
+    renderForecast({ready:false});
     write('lastKm','—');write('lastDate','');write('readingLabel','Seneste aflæsning');
     showYearStatus('Afventer historik');message('yearQualifier','');
     $('flags').replaceChildren();flag('Historikken er utilgængelig',fatal);

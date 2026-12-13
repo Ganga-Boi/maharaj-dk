@@ -142,7 +142,7 @@ test('an older clock never imports a recorded date that is still in the future',
   assert.deepEqual(compact(loadBook(storage,'2026-11-19').state.readings).slice(1),documented);
 });
 
-const decToday='2026-12-13';
+const decToday='2026-12-12';
 const decemberReferences=[
   {date:'2026-12-04',km:116643,phase:'unknown'},
   {date:'2026-12-08',km:116950,phase:'unknown'}
@@ -155,7 +155,7 @@ test('the reported November fallback restores the verified December readings wit
     const book=loadBook(storage,decToday);
     const view=overview(book.state,decToday);
     assert.deepEqual(compact(view.analysis.rows).slice(-2),decemberReferences);
-    assert.equal(view.analysis.age,5);
+    assert.equal(view.analysis.age,4);
     assert.deepEqual([Math.floor(view.analysis.paceLow),Math.ceil(view.analysis.pace)],[22260,22879]);
     assert.ok(view.periods.every(p=>!p.ready));
     assert.equal(storage.getItem(LAST_SAVED),book.raw);
@@ -264,4 +264,18 @@ test('an unreadable secondary copy is retained before it is replaced',()=>{
   const book=loadBook(storage,decToday);
   assert.ok(JSON.parse(storage.getItem(DAMAGED)).includes(invalid));
   assert.equal(storage.getItem(LAST_SAVED),book.raw);
+});
+
+test('the new confirmed December 13 reading is dated history and never overwrites a newer local measurement',()=>{
+  const date='2026-12-13',storage=storageFor();
+  const previous=loadBook(storage,'2026-12-12');
+  assert.equal(analyze(previous.state,'2026-12-12').last.km,116950);
+  const current=loadBook(storage,date);
+  assert.deepEqual(compact(analyze(current.state,date).rows).at(-1),{date,km:117235,phase:'unknown'});
+  assert.equal(storage.getItem(PREVIOUS),previous.raw);
+  assert.equal(overview(current.state,date).forecast.fun,6535);
+  const next=structuredClone(current.state),later={date:'2026-12-14',km:117280,phase:'end'};
+  addReading(next,later,later.date);
+  commit(storage,current.raw,next);
+  assert.deepEqual(analyze(loadBook(storage,later.date).state,later.date).last,later);
 });

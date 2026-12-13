@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style-v16.css?front=11">
+<link rel="stylesheet" href="./style-v16.css?front=13">
 <title>Renault Zoe · KilometerWatch</title>
 </head>
 <body><main class="wrap">
@@ -25,6 +25,7 @@
   <p id="basis" class="basis"></p>
   <div id="budgets" aria-label="Kilometer til fornøjelse"></div>
   <div class="car-data">
+    <div class="fact forecast-fact"><div><span id="forecastLabel">Længere frem</span><small id="forecastHint">Samlet råderum · skøn inkl. ferie</small></div><strong id="forecastKm">—</strong></div>
     <div class="fact odometer-fact"><div><button id="readingLabel" class="inline-action" type="button" aria-controls="history" title="Se kilometerhistorik">Seneste aflæsning</button><small id="lastDate"></small></div><strong id="lastKm">—</strong></div>
     <div class="fact">
       <div>
@@ -38,16 +39,15 @@
 </section>
 <section id="settings" aria-labelledby="settingsTitle" hidden><h1 id="settingsTitle" tabindex="-1">Ferie, ekstrature og reserver</h1>
 
-  <form id="settingsForm" class="card"><h2>Din normale uge</h2>
+  <form id="settingsForm" class="card"><h2>Turafstand og reserver</h2>
     <div class="fields">
       <label>København tur/retur (km)<input id="tripKm" type="number" min="1" max="2000" required></label>
-      <label class="span">Sædvanlige København-ture pr. uge<input id="usualTrips" type="number" min="0" max="28" required></label>
     </div><h3>Reserver pr. uge</h3><p class="hint">Småture og sikkerhedsmargin er dine skøn. De fordeles på kalenderdagene.</p>
     <div class="fields"><label>Indkøb og småture (km)<input id="shopping" type="number" min="0" max="5000" required></label>
     <label>Sikkerhedsmargin (km)<input id="margin" type="number" min="0" max="5000" required></label></div>
     <button class="primary" type="submit">Gem indstillinger</button>
   </form>
-  <div class="card"><h2>Ferie og fridage</h2><p class="hint">Angiv de datoer, hvor du har fri, også eventuelle helligdage.</p>
+  <div class="card"><h2>Ferie og fridage</h2><p class="hint">Fem ferieuger indgår i langtidsberegningen. Angiv de konkrete fridage, når du kender datoerne, så de også tæller med i ugebudgettet.</p>
     <form id="offForm"><div class="fields"><label>Fra og med<input id="offFrom" type="date" min="1900-01-01" max="2199-12-31" required></label>
       <label>Til og med<input id="offTo" type="date" min="1900-01-01" max="2199-12-31" required></label></div><button>Tilføj friperiode</button></form><div id="offRows"></div></div>
   <div class="card"><h2>Planlagt ekstrakørsel</h2><p class="hint">Angiv hele dagens ekstrakørsel, fx en ferietur. Medtag også den del, du allerede har kørt. Den trækkes fra ved en undervejsaflæsning.</p>
@@ -88,5 +88,5 @@
  <p id="importError" class="error" role="alert" hidden></p>
  <div class="actions"><button id="applyImport" class="primary">Sammenflet</button><button id="cancelImport">Annuller</button></div>
 </dialog>
-<script type="module" src="./app-v16.js?front=12"></script>
+<script type="module" src="./app-v16.js?front=13"></script>
 </body></html>

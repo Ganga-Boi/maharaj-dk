@@ -2,6 +2,10 @@
 export const GOAL = 22000;
 export const LIMIT = 25000;
 export const COMMUTE_KM = 44;
+const LEAVE_WEEKS = 5;
+// The current leave forecast was agreed on 13 December 2026. In later years
+// the same five-week allowance starts with the driving year.
+const LEAVE_PLAN_FROM = '2026-12-13';
 export const FIRST = '2026-11-02';
 export const START_KM = 114695;
 export const KNOWN = {date: '2026-11-19', km: 115758};
@@ -117,8 +121,30 @@ function costs(state, start, end, partial) {
   const shopping=Math.ceil(days*state.settings.shopping/7), margin=Math.ceil(days*state.settings.margin/7);
   return {days,work,workDays,shopping,margin,extra,total:work+shopping+margin+extra};
 }
+function vacationPlan(state,year) {
+  const end=day(iso(year.end).slice(0,4)+'-09-01');
+  const start=Math.max(year.start,day(LEAVE_PLAN_FROM));
+  const weekdays=new Set(state.settings.workWeek), eligible=[];
+  let registered=0;
+  for(let d=year.start;d<end;d++) {
+    if(!weekdays.has(weekday(d)))continue;
+    if(!isWorkDate(state,iso(d)))registered++;
+    else if(d>=start)eligible.push(d);
+  }
+  const undated=Math.min(eligible.length,Math.max(0,LEAVE_WEEKS*weekdays.size-registered));
+  // Undated leave belongs to a forecast, so distribute its allowance across
+  // the remaining calendar of workdays from the agreed planning date. An
+  // elapsed estimate expires; registered days replace it instead of adding to it.
+  const through=d=>eligible.length?Math.floor(undated*eligible.filter(date=>date<d).length/eligible.length):0;
+  return {end,daysBetween:(from,to)=>Math.max(0,through(to)-through(from))};
+}
+function withForecastLeave(cost,daysOff) {
+  const saving=daysOff*COMMUTE_KM;
+  return {...cost,work:cost.work-saving,workDays:cost.workDays-daysOff,total:cost.total-saving,assumedOffDays:daysOff};
+}
 export function plan(state, today, period='this') {
-  return periodPlan(state,day(today),period,analyze(state,today),0);
+  const analysis=analyze(state,today);
+  return periodPlan(state,day(today),period,analysis,0,vacationPlan(state,analysis.year));
 }
 export function overview(state,today) {
   const analysis=analyze(state,today), now=day(today);
@@ -129,20 +155,24 @@ export function overview(state,today) {
     // An undated time of day leaves the whole reading day open. No estimate is ever written to history.
     const last=analysis.last, from=day(last.date)+(last.phase==='end'?1:0), days=now-from;
     const missed=costs(state,from,now,last.phase==='mid'?last:null);
-    const usualFun=Math.ceil(days*state.settings.usualTrips*state.settings.tripKm/7);
-    gap=Math.max(Math.ceil(GOAL*days/analysis.year.days),missed.total+usualFun);
+    // Pending an actual reading, reserve the elapsed share of the target and
+    // at least the scheduled essential driving. Leisure trips are optional.
+    gap=Math.max(Math.ceil(GOAL*days/analysis.year.days),missed.total);
   }
   const basis=provisional?{...analysis,reason:''}:analysis;
-  const periods=['this','next','four'].map(period=>periodPlan(state,now,period,basis,gap));
-  return {analysis,periods,provisional,gap};
+  const vacation=vacationPlan(state,analysis.year);
+  const periods=['this','next','four'].map(period=>periodPlan(state,now,period,basis,gap,vacation));
+  const forecast=periodPlan(state,now,'forecast',basis,gap,vacation);
+  return {analysis,periods,forecast,provisional,gap};
 }
-function periodPlan(state,now,period,a,gap) {
+function periodPlan(state,now,period,a,gap,vacation) {
   const y=a.year;
   const first=now+(a.age===0 && a.last?.phase==='end'?1:0);
   const nextMonday=now-weekday(now)+7;
-  const current=period==='this';
-  const start=current?first:nextMonday;
-  const end=current?Math.min(nextMonday,y.end):start+(period==='four'?28:7);
+  const current=period==='this',long=period==='forecast';
+  const start=current || long?first:nextMonday;
+  const end=long?(start<vacation.end?vacation.end:y.end):
+    current?Math.min(nextMonday,y.end):start+(period==='four'?28:7);
   const base={...a,first,start,end,clipped:current && nextMonday>y.end,period};
   if (a.reason) return {...base,ready:false};
   // A full calendar-week budget cannot spend against a driving year without an opening reading.
@@ -150,7 +180,12 @@ function periodPlan(state,now,period,a,gap) {
   if (end<=start) return {...base,ready:false,reason:start>=y.end?
     'Afventer startstanden for næste kørselsår.':'Ugens kørsel er afsluttet.'};
   const partial=a.age===0 && a.last.phase==='mid'?a.last:null;
-  const before=costs(state,first,start,partial), here=costs(state,start,end,partial), after=costs(state,end,y.end,partial);
+  const before=costs(state,first,start,partial);
+  const here=long?withForecastLeave(costs(state,start,end,partial),vacation.daysBetween(Math.max(start,now+1),end)):
+    costs(state,start,end,partial);
+  // Reserve every actual workday in the short window. The annual reserve and
+  // long-range allowance may include expected leave on future full days.
+  const after=withForecastLeave(costs(state,end,y.end,partial),vacation.daysBetween(end,y.end));
   const targetAt=d=>Math.floor(GOAL*(d-y.start)/y.days);
   const spent=a.used+gap, remaining=GOAL-spent;
   // Keep the previous window spendable, including essential costs even when the target is tight.
@@ -161,9 +196,7 @@ function periodPlan(state,now,period,a,gap) {
   const fun=Math.max(0,allowed-here.total);
   const possible=Math.floor(fun/state.settings.tripKm);
   const left=fun-possible*state.settings.tripKm;
-  const weeks=period==='this'?1:Math.ceil(here.days/7);
-  const usual=weeks*state.settings.usualTrips;
-  return {...base,ready:true,here,before,after,bridge,envelope,annualCap,allowed,fun,possible,left,usual,
+  return {...base,ready:true,here,before,after,bridge,envelope,annualCap,allowed,fun,possible,left,
     shortfall:Math.max(0,here.total-allowed),annualShortfall:Math.max(0,before.total+here.total+after.total-remaining),
     limitedByYear:annualCap<envelope,assumesMorning:a.age===1};
 }
