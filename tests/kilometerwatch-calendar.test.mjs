@@ -272,6 +272,11 @@ test('the forecast remains within the annual goal and holds back advice for stal
   assert.ok(exhausted.forecast.annualShortfall>0);
   assert.ok(exhausted.periods.every(p=>p.fun===0));
   state.readings.push({date:'2026-12-12',km:openingKm-1,phase:'unknown'});
+  const olderConflict=overview(state,date);
+  assert.ok(olderConflict.analysis.conflicts.length);
+  assert.equal(olderConflict.forecast.ready,true);
+  assert.equal(olderConflict.forecast.fun,0);
+  state.readings.push({date:'2026-12-13',km:openingKm+GOAL+1,phase:'unknown'});
   assert.equal(overview(state,date).forecast.ready,false);
 });
 
