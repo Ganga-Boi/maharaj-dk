@@ -1,5 +1,5 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=13';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=13';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=14';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=14';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
@@ -28,14 +28,15 @@ async function change(fn,success) {
   catch(e){const msg=localProblem(e);if(safeGet(STORE)!==expected){await reloadBook();settingsDirty=false;render();}inform(msg,true);}
   finally{busy=false;}
 }
-function yearStatus(p) {
+function yearStatus(p,budget) {
   if (p.conflicts.length || !p.baseline || p.used===null || p.age<0 || p.stateIssue) return ['Afventer afklaring',''];
-  if (p.used>=GOAL) return [p.used===GOAL?'Årsmålet er nået':'Over årsmålet',p.used>=LIMIT?'bad':'warn'];
-  if (p.pace===null) return ['Afventer flere målinger',''];
-  const qualifier=p.elapsed<28?'Foreløbigt skøn':'Skøn';
-  if (p.paceLow>GOAL) return ['Tempo over målet',p.paceLow>LIMIT?'bad':'warn',qualifier];
-  if (p.pace>GOAL) return ['Tempo omkring målet','warn',qualifier];
-  return ['Tempo inden for mål','good',qualifier];
+  if (p.used>=LIMIT) return ['Over grænsen','bad'];
+  if (budget.ready && budget.committed>LIMIT) return ['Risiko for overskridelse','bad','Skøn · '+km(budget.annualShortfall)+' over målet'];
+  if (p.used>GOAL) return ['Over årsmålet','warn'];
+  if (!budget.ready)return ['Afventer aflæsning',''];
+  if (budget.annualShortfall) return ['Årsmålet er presset','warn','Skøn · '+km(budget.annualShortfall)+' over målet'];
+  if (budget.balance<0) return ['Over planen','warn','Skøn · '+km(-budget.balance)+' skal spares'];
+  return ['På kurs','good',budget.balance?'Skøn · '+km(budget.balance)+' foran planen':'Skøn · i balance'];
 }
 function showYearStatus(text,zone='') {
   write('yearStatus',text);$('yearStatus').className=zone;
@@ -43,11 +44,6 @@ function showYearStatus(text,zone='') {
   gauge.dataset.zone=zone;
   gauge.setAttribute('aria-label',({good:'Grøn zone',warn:'Gul zone',bad:'Rød zone'})[zone]??'');
   gauge.hidden=!zone;
-}
-function recommendation(p) {
-  if (p.annualShortfall) return 'Årets planlagte kørsel overstiger budgettet.';
-  if (p.shortfall) return 'Periodens reserver overstiger budgettet med '+km(p.shortfall)+'.';
-  return '';
 }
 function periodCard(p,blocked) {
   const card=node('article','','budget '+(p.period==='this'?'current':'upcoming'));
@@ -76,43 +72,40 @@ function periodCard(p,blocked) {
   const amount=node('p','','amount');
   amount.append(node('strong',fmt(p.fun)),node('span',' km'));
   card.append(amount);
+  if(!p.fun) {
+    card.append(node('p','Ingen ekstra kørsel','trip-result'));
+    return card;
+  }
   const trips=p.possible===0?'Ingen København-tur':p.possible===1?'Op til 1 tur til København':'Op til '+fmt(p.possible)+' ture til København';
   const detail=node('p','','trip-result');
   const distance=p.possible?' ('+km(p.fun-p.left)+')':'';
   detail.append(node('strong',trips),document.createTextNode(distance+' · '+km(p.left)+(p.possible?' tilovers':' til kortere ture')));
   card.append(detail);
-  const advice=recommendation(p);
-  if(advice)card.append(node('p',advice,'recommendation'));
   return card;
 }
 function renderForecast(p) {
   write('forecastLabel',p.end?'Til '+dateText(iso(p.end-1),true):'Længere frem');
-  write('forecastHint',p.ready?'Samlet råderum · skøn inkl. ferie':'Afventer beregning');
+  write('forecastHint',p.ready?'Samlet skøn inkl. ferie':'Afventer beregning');
   write('forecastKm',p.ready?km(p.fun):'—');
 }
 function renderHome(view) {
-  const {analysis:p,periods,forecast,provisional}=view;
+  const {analysis:p,periods,forecast,budget,provisional}=view;
   const blocked=!!p.reason && !provisional;
   let basis='Kilometer til fornøjelse · skøn';
   if(blocked) basis=p.reason;
-  else if(provisional) basis=p.age===0?'Kilometer til fornøjelse · skøn. Dagens aflæsning har intet tidspunkt.':
+  else if(provisional) basis=p.age===0?'Kilometer til fornøjelse · skøn fra dagens aflæsning.':
     'Kilometer til fornøjelse ved dagens start. Kørsel siden '+dateText(p.last.date)+' er anslået.';
   else if(p.age===1) basis='Kilometer til fornøjelse · skøn ved dagens start ud fra gårsdagens aflæsning.';
   write('basis',basis);
-  $('basis').classList.toggle('warn',blocked || provisional);
+  $('basis').classList.toggle('warn',blocked || (provisional && p.age>0));
   $('budgets').replaceChildren(...periods.map(period=>periodCard(period,blocked)));
   renderForecast(forecast);
   write('readingLabel',p.conflicts.length?'Seneste omstridte aflæsning':'Seneste aflæsning');
   write('lastKm',p.last?km(p.last.km):'—');
   write('lastDate',p.last?dateText(p.last.date,true):'');
-  const status=yearStatus(p);
+  const status=yearStatus(p,budget);
   showYearStatus(status[0],status[1]);
-  let pace='';
-  if(status[2]){
-    const value=p.elapsedHi===p.elapsed?fmt(Math.round(p.pace)):fmt(Math.floor(p.paceLow))+'–'+fmt(Math.ceil(p.pace));
-    pace=status[2]+' · '+value+' km/år';
-  }
-  message('yearQualifier',pace);
+  message('yearQualifier',status[2]??'');
 }
 function openFromLink(event) {
   const key=location.hash.slice(1);
@@ -219,8 +212,14 @@ function render() {
   if (!$('history').hidden) {
     renderHistory(a);
     const valid=a.used!==null && !a.stateIssue && !a.conflicts.length && a.age>=0;
-    write('yearBalance',valid?km(a.used)+' kørt i kørselsåret ved seneste måling. '+km(Math.abs(GOAL-a.used))+
-      (a.used>GOAL?' over årsmålet.':' til årsmålet.'):'');
+    let summary=valid?km(a.used)+' kørt i kørselsåret ved seneste måling. '+km(Math.abs(GOAL-a.used))+
+      (a.used>GOAL?' over årsmålet.':' til årsmålet.'):'';
+    if(valid && a.pace!==null) {
+      const pace=a.elapsedHi===a.elapsed?fmt(Math.round(a.pace)):fmt(Math.floor(a.paceLow))+'–'+fmt(Math.ceil(a.pace));
+      summary+=' Hidtidigt årstempo: '+pace+' km/år (skøn).';
+    }
+    if(view.budget.ready)summary+=' Samlet råderum i resten af kørselsåret: '+km(view.budget.free)+' (skøn).';
+    write('yearBalance',summary);
   }
   if (!$('settings').hidden) renderSettings(s);
 }

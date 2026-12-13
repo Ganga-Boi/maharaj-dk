@@ -273,7 +273,7 @@ test('the new confirmed December 13 reading is dated history and never overwrite
   const current=loadBook(storage,date);
   assert.deepEqual(compact(analyze(current.state,date).rows).at(-1),{date,km:117235,phase:'unknown'});
   assert.equal(storage.getItem(PREVIOUS),previous.raw);
-  assert.equal(overview(current.state,date).forecast.fun,6535);
+  assert.equal(overview(current.state,date).forecast.fun,6363);
   const next=structuredClone(current.state),later={date:'2026-12-14',km:117280,phase:'end'};
   addReading(next,later,later.date);
   commit(storage,current.raw,next);

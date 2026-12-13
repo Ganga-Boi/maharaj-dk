@@ -32,7 +32,9 @@ test('Sunday, next week and the four full weeks use their respective calendar da
   assert.deepEqual(periods.map(p => [iso(p.start), iso(p.end-1)]), [
     [sunday, sunday], [monday, '2026-11-29'], [monday, '2026-12-20']
   ]);
-  assert.deepEqual(periods.map(p => [p.fun,p.possible,p.left]), [[28,0,28],[147,2,3],[588,8,12]]);
+  // 261 scheduled days, 25 days off and 2,869 km of reserves leave 8,747
+  // regular leisure km for the year. There are 68 km ahead of that schedule.
+  assert.deepEqual(periods.map(p => [p.fun,p.possible,p.left]), [[92,1,20],[168,2,24],[671,9,23]]);
   assert.equal(periods[1].here.work, 220);
   assert.equal(periods[1].here.shopping+periods[1].here.margin, 55);
 });
@@ -47,17 +49,17 @@ test('annual pace uses the measured 1,228 km and 20 elapsed days', () => {
 test('a Friday reading during the workday gives the three reviewed budgets and pace range', () => {
   const {analysis, periods} = overview(withDecemberReading(), decemberFriday);
   assert.deepEqual(periods.map(p => [iso(p.start), iso(p.end - 1), p.fun, p.possible, p.left]), [
-    [decemberFriday, '2026-12-06', 114, 1, 42],
-    ['2026-12-07', '2026-12-13', 147, 2, 3],
-    ['2026-12-07', '2027-01-03', 588, 8, 12]
+    [decemberFriday, '2026-12-06', 220, 3, 4],
+    ['2026-12-07', '2026-12-13', 168, 2, 24],
+    ['2026-12-07', '2027-01-03', 671, 9, 23]
   ]);
   assert.deepEqual([Math.floor(analysis.paceLow), Math.ceil(analysis.pace)], [21560, 22235]);
-  assert.equal(plan(withDecemberReading(44), decemberFriday).fun, 92);
-  assert.equal(plan(withDecemberReading(0), decemberFriday).fun, 136);
+  assert.equal(plan(withDecemberReading(44), decemberFriday).fun, 198);
+  assert.equal(plan(withDecemberReading(0), decemberFriday).fun, 242);
 });
 
 test('one odometer value calculates the same forecasts with the normal commute estimated from time', () => {
-  for (const [hours, minutes, workLeft, currentBudget] of [[6,46,44,92],[7,25,22,114],[16,5,0,136]]) {
+  for (const [hours, minutes, workLeft, currentBudget] of [[6,46,44,198],[7,25,22,220],[16,5,0,242]]) {
     const state=withSundayReading();
     const now=new Date(2026,11,4,hours,minutes);
     const reading=readingForOdometer(state,decemberFriday,openingKm+1948,now);
@@ -65,7 +67,7 @@ test('one odometer value calculates the same forecasts with the normal commute e
     assert.equal(reading.phase,'mid');
     addReading(state,reading,decemberFriday);
     const {analysis,periods}=overview(state,decemberFriday);
-    assert.deepEqual(periods.map(p=>p.fun),[currentBudget,147,588]);
+    assert.deepEqual(periods.map(p=>p.fun),[currentBudget,168,671]);
     assert.deepEqual([Math.floor(analysis.paceLow),Math.ceil(analysis.pace)],[21560,22235]);
   }
 });
@@ -78,7 +80,8 @@ test('auto readings respect days off and use the recorded date for historical en
   assert.equal(readingForOdometer(state,'2026-12-05',openingKm+1948,new Date(2026,11,5,6)).workLeft,0);
   addReading(state,readingForOdometer(state,decemberFriday,openingKm+1948,now),decemberFriday);
   state.off=[{from:decemberFriday,to:decemberFriday}];
-  assert.equal(plan(state,decemberFriday).fun,136);
+  assert.equal(plan(state,decemberFriday).here.work,0);
+  assert.equal(plan(state,decemberFriday).fun,238);
 });
 
 test('a first-trip answer can open the new driving year on a day off', () => {
@@ -99,7 +102,7 @@ test('remaining private driving keeps today open after the commute', () => {
   assert.equal(iso(result.start),date);
   assert.equal(result.here.work,0);
   assert.equal(result.here.extra,30);
-  assert.equal(result.fun,106);
+  assert.equal(result.fun,212);
 });
 
 test('Christmas leave frees commuting kilometres only on scheduled workdays', () => {
@@ -107,7 +110,9 @@ test('Christmas leave frees commuting kilometres only on scheduled workdays', ()
   state.off = [{from: '2026-12-23', to: '2026-12-31'}];
   const four = plan(state, decemberFriday, 'four');
   assert.equal(four.here.workDays, 13);
-  assert.equal(four.fun, 896);
+  // Seven dated days replace seven undated days: the regular share falls by
+  // 24 km over these four weeks and the actual holiday saves 308 km.
+  assert.equal(four.fun, 955);
 });
 
 test('a planned trip counts once in each budget covering its date', () => {
@@ -115,18 +120,19 @@ test('a planned trip counts once in each budget covering its date', () => {
   state.extra = [{date: '2026-12-12', km: 72}];
   const {periods} = overview(state, decemberFriday);
   assert.deepEqual(periods.map(p => p.here.extra), [0, 72, 72]);
-  assert.deepEqual(periods.map(p => p.fun), [114, 75, 516]);
+  assert.deepEqual(periods.map(p => p.fun), [220, 96, 599]);
 });
 
 test('actual Sunday spending transfers exactly once, whether read at closing or on Monday morning', () => {
-  // The opening Sunday budget is 37 km in all, including 9 km of reserves.
-  for (const [driven, expected] of [[0,184], [9,175], [37,147], [50,134]]) {
+  // The opening Sunday has 92 free km, plus 8 km of the remaining year's
+  // rounded reserve (the annual reserve is rounded only once).
+  for (const [driven, expected] of [[0,268], [8,260], [100,168], [113,155]]) {
     const state = withSundayReading();
     const before = plan(state, sunday, 'next');
     addReading(state, {date:sunday, km:sundayKm+driven, phase:'end'}, sunday);
     assert.equal(plan(state, sunday, 'this').ready, false);
     assert.equal(plan(state, sunday, 'next').fun, expected);
-    assert.equal(plan(state, sunday, 'next').fun-before.fun, 37-driven);
+    assert.equal(plan(state, sunday, 'next').fun-before.fun, 100-driven);
     assert.equal(plan(state, monday, 'this').fun, expected);
     addReading(state, {date:monday, km:sundayKm+driven, phase:'start'}, monday);
     assert.equal(plan(state, monday, 'this').fun, expected);
@@ -138,11 +144,11 @@ test('actual Sunday spending transfers exactly once, whether read at closing or 
 
 test('an open Sunday never lends the same kilometres to next week before an actual reading', () => {
   const state = withSundayReading();
-  assert.equal(plan(state, sunday, 'next').fun, 147);
+  assert.equal(plan(state, sunday, 'next').fun, 168);
   const saved = JSON.stringify(state);
   const missing = overview(state, monday);
   assert.equal(missing.provisional, true);
-  assert.ok(missing.periods[0].fun < 184);
+  assert.ok(missing.periods[0].fun <= 168);
   assert.equal(JSON.stringify(state), saved);
 });
 
@@ -179,15 +185,20 @@ function withLatestReading() {
   return state;
 }
 
-test('the August forecast reserves all essential costs, with five vacation weeks and no leisure trip commitment',()=>{
-  const {analysis,periods,forecast}=overview(withLatestReading(),forecastDate);
+test('the August forecast and short periods draw from one pool after reserving all essential costs',()=>{
+  const {analysis,periods,forecast,budget}=overview(withLatestReading(),forecastDate);
   assert.equal(analysis.used,2540);
   assert.equal(iso(forecast.end-1),'2027-08-31');
   assert.deepEqual([forecast.here.days,forecast.here.workDays,forecast.here.assumedOffDays],[262,162,25]);
   assert.deepEqual([forecast.here.work,forecast.here.shopping,forecast.here.margin,forecast.here.extra],[7128,1498,562,0]);
-  assert.equal(forecast.allowed,18263-2540);
-  assert.equal(forecast.fun,6535);
-  assert.deepEqual(periods.map(p=>p.fun),[0,129,570]);
+  // 231 remaining workdays, minus 25, and the rounded reserves for 324 days.
+  assert.equal(budget.reserved.total,(231-25)*44+1852+695);
+  assert.equal(budget.free,22000-2540-11611);
+  assert.equal(budget.balance,84);
+  assert.equal(forecast.fun,6363);
+  assert.deepEqual(periods.map(p=>p.fun),[108,168,671]);
+  assert.equal(budget.weeks.reduce((sum,w)=>sum+w.fun,0),budget.free);
+  assert.equal(forecast.fun+budget.weeks.filter(w=>w.start>=forecast.end).reduce((sum,w)=>sum+w.fun,0),budget.free);
   assert.equal(periods[1].here.work,220);
   assert.equal(periods[2].here.work,880);
 });
@@ -198,15 +209,18 @@ test('dated or overlapping days off replace the undated leave allowance and free
   state.off=[{from:'2026-12-14',to:'2026-12-18'},{from:'2026-12-16',to:'2026-12-20'}];
   const partial=overview(state,forecastDate);
   assert.equal(partial.forecast.here.assumedOffDays,20);
-  assert.equal(partial.forecast.fun,initial.forecast.fun);
-  assert.equal(partial.periods[1].fun-initial.periods[1].fun,220);
+  assert.equal(partial.budget.free,initial.budget.free);
+  assert.equal(partial.forecast.fun,6400);
+  assert.equal(partial.periods[1].fun,383);
   state.off=[{from:'2026-12-14',to:'2027-01-17'}];
   const fullyDated=overview(state,forecastDate);
   assert.equal(fullyDated.forecast.here.assumedOffDays,0);
   assert.equal(fullyDated.forecast.here.work,initial.forecast.here.work);
-  assert.equal(fullyDated.forecast.fun,initial.forecast.fun);
+  assert.equal(fullyDated.budget.free,initial.budget.free);
+  assert.equal(fullyDated.forecast.fun,6550);
   state.off.push({from:'2027-01-18',to:'2027-01-18'});
-  assert.equal(overview(state,forecastDate).forecast.fun,initial.forecast.fun+44);
+  assert.equal(overview(state,forecastDate).budget.free,initial.budget.free+44);
+  assert.equal(overview(state,forecastDate).forecast.fun,fullyDated.forecast.fun+44);
 });
 
 test('vacation still reserves small trips, buffer and independently planned extra driving',()=>{
@@ -240,12 +254,12 @@ test('optional Copenhagen trip amounts never reserve entertainment or change an 
 test('unassigned vacation expires over the forecast calendar and completed leave is never deducted twice',()=>{
   const state=withLatestReading(),date='2027-07-01';
   addReading(state,{date,km:openingKm+14000,phase:'start'},date);
-  const later=overview(state,date).forecast;
-  assert.ok(later.here.assumedOffDays>0 && later.here.assumedOffDays<25);
+  const later=overview(state,date);
+  assert.ok(later.forecast.here.assumedOffDays>0 && later.forecast.here.assumedOffDays<25);
   state.off=[{from:'2027-01-04',to:'2027-02-07'}];
-  const taken=overview(state,date).forecast;
-  assert.equal(taken.here.assumedOffDays,0);
-  assert.equal(later.fun-taken.fun,44*later.here.assumedOffDays);
+  const taken=overview(state,date);
+  assert.equal(taken.forecast.here.assumedOffDays,0);
+  assert.equal(later.budget.free-taken.budget.free,44*later.forecast.here.assumedOffDays);
 });
 
 test('the forecast remains within the annual goal and holds back advice for stale or conflicting history',()=>{
@@ -273,4 +287,41 @@ test('the August horizon rolls to the driving-year end and handles a leap-year d
   assert.equal(iso(newForecast.end-1),'2028-08-31');
   assert.equal(newForecast.year.days,366);
   assert.equal(newForecast.here.assumedOffDays,25);
+});
+
+test('actual extra mileage is charged once to the common pool and the later week can recover',()=>{
+  const state=withLatestReading();
+  const before=overview(state,forecastDate);
+  addReading(state,readingForOdometer(state,forecastDate,openingKm+3040,new Date(2026,11,13,20)),forecastDate);
+  const after=overview(state,forecastDate);
+  assert.equal(after.budget.free,before.budget.free-500);
+  assert.equal(after.budget.balance,before.budget.balance-500);
+  assert.equal(after.periods[0].fun,0);
+  assert.ok(after.periods[1].fun<before.periods[1].fun);
+  assert.equal(after.budget.weeks.reduce((sum,w)=>sum+w.fun,0),after.budget.free);
+  assert.equal(after.budget.weeks.at(-2).fun,before.budget.weeks.at(-2).fun);
+});
+
+test('every combination of periods respects the same remaining annual budget and actual calendar',()=>{
+  for(const date of ['2026-11-02','2026-12-13','2027-03-14','2027-08-29','2027-09-01','2027-10-31']) {
+    for(const {shopping,margin,extraKm} of [{shopping:40,margin:15,extraKm:0},{shopping:70,margin:30,extraKm:750},{shopping:150,margin:50,extraKm:2500}]) {
+      const start='2026-11-02',elapsed=day(date)-day(start);
+      const state={readings:[{date:start,km:openingKm,phase:'start'}],excluded:[],confirmed:{},issues:[],
+        settings:{...defaults(),shopping,margin},off:[{from:'2027-03-15',to:'2027-03-26'},{from:'2027-07-05',to:'2027-07-23'}],extra:[]};
+      if(date!==start)addReading(state,{date,km:openingKm+Math.floor(59*elapsed),phase:'start'},date);
+      const extraDate=iso(day(date)+2);
+      if(extraKm && extraDate<'2027-11-02')state.extra=[{date:extraDate,km:extraKm}];
+      const {budget,periods,forecast}=overview(state,date);
+      assert.ok(budget.ready);
+      assert.equal(budget.weeks.reduce((sum,w)=>sum+w.fun,0),budget.free);
+      assert.equal(budget.free,Math.max(0,GOAL-budget.committed));
+      assert.ok(budget.weeks.every(w=>Number.isSafeInteger(w.fun)&&w.fun>=0));
+      for(const p of [...periods,forecast].filter(p=>p.ready)) {
+        assert.equal(p.fun,budget.weeks.filter(w=>w.start>=p.start && w.end<=p.end).reduce((sum,w)=>sum+w.fun,0));
+        assert.equal(p.fun,p.possible*state.settings.tripKm+p.left);
+        assert.ok(p.fun<=budget.free);
+      }
+      if(periods[1].ready&&periods[2].ready)assert.ok(periods[2].fun>=periods[1].fun);
+    }
+  }
 });
