@@ -273,7 +273,7 @@ test('the new confirmed December 13 reading is dated history and never overwrite
   const current=loadBook(storage,date);
   assert.deepEqual(compact(analyze(current.state,date).rows).at(-1),{date,km:117235,phase:'unknown'});
   assert.equal(storage.getItem(PREVIOUS),previous.raw);
-  assert.equal(overview(current.state,date).forecast.fun,6363);
+  assert.equal(overview(current.state,date).forecast.fun,4702);
   const next=structuredClone(current.state),later={date:'2026-12-14',km:117280,phase:'end'};
   addReading(next,later,later.date);
   commit(storage,current.raw,next);
@@ -291,7 +291,7 @@ test('merging the confirmed December reading with an earlier same-day reading no
   assert.equal(book.state.confirmed[date],'117150,117235');
   assert.ok(book.state.readings.some(r=>r.km===117150));
   assert.equal(view.analysis.blockingConflicts.length,0);
-  assert.equal(view.forecast.fun,6363);
+  assert.equal(view.forecast.fun,4702);
   assert.equal(storage.getItem(PREVIOUS),raw);
   assert.deepEqual(loadBook(storage,date),book);
 });
@@ -322,7 +322,7 @@ test('historical disagreements between the measured start and latest actual rema
   assert.ok(view.analysis.conflicts.some(c=>c.kind==='fall'));
   assert.equal(view.analysis.blockingConflicts.length,0);
   assert.equal(view.analysis.last.km,117235);
-  assert.equal(view.forecast.fun,6363);
+  assert.equal(view.forecast.fun,4702);
   assert.ok(ambiguous.every(a=>state.readings.some(r=>r.date===a.date&&r.km===a.km)));
 });
 

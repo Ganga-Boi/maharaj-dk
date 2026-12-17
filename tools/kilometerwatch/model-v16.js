@@ -1,5 +1,5 @@
 // All calendar arithmetic uses civil days. Only the device's local date comes from its clock.
-export const GOAL = 22000;
+export const GOAL = 20000;
 export const LIMIT = 25000;
 export const COMMUTE_KM = 44;
 const LEAVE_WEEKS = 5;

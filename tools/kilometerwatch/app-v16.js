@@ -1,5 +1,5 @@
-import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=15';
-import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,addCurrentReading,currentReadingConflicts,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=15';
+import {GOAL,LIMIT,FIRST,START_KM,day,iso,localDate,dateText,fmt,keyOf,analyze,overview,COMMUTE_KM,yearAt,readingForOdometer} from './model-v16.js?front=16';
+import {STORE,PREVIOUS,ORIGINAL,LIVE,loadBook,commit,locked,checkSettings,addReading,addCurrentReading,currentReadingConflicts,portable,rawBackup,parseBackup,mergeBook,repairBase,isCorrectedReading} from './data-v16.js?front=16';
 const $=id=>document.getElementById(id);
 const periodNames={this:'Resten af ugen',next:'Næste uge',four:'Næste 4 hele uger'};
 const phaseNames={start:'Før første tur',mid:'Undervejs',end:'Efter sidste tur',unknown:'Tidspunkt ukendt'};
@@ -330,6 +330,7 @@ window.addEventListener('storage',async e=>{
 function checkDate(){if(renderedDate!==localDate())render();}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDate();});
 window.addEventListener('focus',checkDate);setInterval(checkDate,30000);
+write('yearGoal','Årsmål · '+km(GOAL));
 await reloadBook();openFromLink();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{
   inform('Offlinekopien kunne ikke opdateres. Åbn appen igen med forbindelse.',true);
